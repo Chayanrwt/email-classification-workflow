@@ -60,7 +60,7 @@ email-classification-workflow/
 ## Quickstart (Local Backend)
 
 ```bash
-git clone [https://github.com/Chayanrwt/email-classification-workflow.git](https://github.com/Chayanrwt/email-classification-workflow.git)
+git clone https://github.com/Chayanrwt/email-classification-workflow.git
 cd email-classification-workflow
 python -m venv .venv
 source .venv/Scripts/activate      # macOS/Linux: source .venv/bin/activate
