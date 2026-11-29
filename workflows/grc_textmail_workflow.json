@@ -1,0 +1,2158 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "actions": {
+      "Catch": {
+        "type": "Scope",
+        "actions": {
+          "Check_for_New_Booking_Exception": {
+            "type": "If",
+            "expression": {
+              "or": [
+                {
+                  "contains": [
+                    "@string(body('Format_Errors'))",
+                    "Booking doesn't exist in Enterprise CRM"
+                  ]
+                }
+              ]
+            },
+            "actions": {
+              "Log_Booking_Check_Failed": {
+                "type": "Http",
+                "inputs": {
+                  "uri": "@{parameters('AppServiceURL')}/azure_email_logs",
+                  "method": "POST",
+                  "body": {
+                    "email_log_id": "@{guid()}",
+                    "errormessage": "",
+                    "messageid": "@{variables('uniqueId')}",
+                    "status": "BookingCheck-Failed"
+                  }
+                },
+                "runtimeConfiguration": {
+                  "contentTransfer": {
+                    "transferMode": "Chunked"
+                  }
+                }
+              },
+              "Send_mail_for_Booking_Check_Failed": {
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "referenceName": "office365-2"
+                    }
+                  },
+                  "method": "post",
+                  "body": {
+                    "To": "@parameters('BusinessExceptionsRecipients_PCC_HAL')",
+                    "Subject": "GenAI Notification: Manual Intervention Required for Booking doesn't exist in Enterprise CRM",
+                    "Body": "<p class=\"editor-paragraph\">Dear Team,</p><br><p class=\"editor-paragraph\">This is an automated message from our system to inform you that we have received correspondence from a sender not currently registered in our Enterprise CRM CRM system. Manual intervention is required to process this communication and take appropriate action.</p><br><p class=\"editor-paragraph\">Details of the received correspondence:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Sender: @{body('Email')?['from']}</li><li class=\"editor-listitem\">Booking Ref No: @{json(body('Trigger_LLM_for_Extract_Booking_Ref_No'))?['BRN']\n}</li><li class=\"editor-listitem\">Date Received: @{body('Email')?['receivedDateTime']}</li><li class=\"editor-listitem\">Subject: @{body('Email')?['subject']}</li></ul><p class=\"editor-paragraph\">Please note:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Do not reply to this automated email.</li><li class=\"editor-listitem\">The original correspondence is attached to this message for your reference.</li></ul><p class=\"editor-paragraph\"><b><strong class=\"editor-text-bold\">This is an automated message. Please do not reply.</strong></b></p>",
+                    "Attachments": [
+                      {
+                        "ContentBytes": "@variables('Eml_Blob')",
+                        "Name": "@{body('Email')?['subject']}.eml"
+                      }
+                    ],
+                    "Importance": "Normal"
+                  },
+                  "path": "/v2/Mail",
+                  "retryPolicy": {
+                    "type": "fixed",
+                    "count": 2,
+                    "interval": "PT5S"
+                  }
+                },
+                "runAfter": {
+                  "Log_Booking_Check_Failed": [
+                    "SUCCEEDED"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "actions": {
+                "Log_Exception": {
+                  "type": "Http",
+                  "inputs": {
+                    "uri": "@{parameters('AppServiceURL')}/azure_email_logs",
+                    "method": "POST",
+                    "body": {
+                      "email_log_id": "@guid()",
+                      "errormessage": "@{variables('ExceptionDetails')}",
+                      "messageid": "@variables('uniqueId')",
+                      "status": "Failed"
+                    }
+                  },
+                  "runtimeConfiguration": {
+                    "contentTransfer": {
+                      "transferMode": "Chunked"
+                    }
+                  }
+                },
+                "Send_mail_for_System_Exceptions": {
+                  "type": "ApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connection": {
+                        "referenceName": "office365-2"
+                      }
+                    },
+                    "method": "post",
+                    "body": {
+                      "To": "@parameters('SystemExceptionRecipients')",
+                      "Subject": "GenAI Notification: System Exception Alert",
+                      "Body": "<p class=\"editor-paragraph\">Dear Team,</p><br><p class=\"editor-paragraph\">This is an automated notification to inform you that a system exception has occurred.</p><br><p class=\"editor-paragraph\"><b><strong class=\"editor-text-bold\">Error Details:</strong></b><br>Exception Type: System Exception<br>Message: @{variables('ExceptionDetails')}</p><br><p class=\"editor-paragraph\">Please note:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Do not reply to this automated email.</li><li class=\"editor-listitem\">The original correspondence is attached to this message for your reference.</li></ul><p class=\"editor-paragraph\"><b><strong class=\"editor-text-bold\">This is an automated message. Please do not reply.</strong></b></p>",
+                      "Attachments": [
+                        {
+                          "ContentBytes": "@variables('Eml_Blob')",
+                          "Name": "@{body('Email')?['subject']}.eml"
+                        }
+                      ],
+                      "Importance": "Normal"
+                    },
+                    "path": "/v2/Mail",
+                    "retryPolicy": {
+                      "type": "fixed",
+                      "count": 2,
+                      "interval": "PT5S"
+                    }
+                  },
+                  "runAfter": {
+                    "Log_Exception": [
+                      "SUCCEEDED"
+                    ]
+                  }
+                }
+              }
+            },
+            "runAfter": {
+              "Format_Errors": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Filter_Try_Scope_Errors": {
+            "type": "Query",
+            "inputs": {
+              "from": "@result('Try')",
+              "where": "@equals(item()?['status'],'Failed')"
+            }
+          },
+          "Format_Errors": {
+            "type": "Select",
+            "inputs": {
+              "from": "@body('Filter_Try_Scope_Errors')",
+              "select": {
+                "action": "@item()?['name']",
+                "errorResult": "@item()"
+              }
+            },
+            "runAfter": {
+              "Filter_Try_Scope_Errors": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Mark_as_Read-Exception": {
+            "type": "ApiConnection",
+            "inputs": {
+              "host": {
+                "connection": {
+                  "referenceName": "office365-2"
+                }
+              },
+              "method": "patch",
+              "body": {
+                "isRead": true
+              },
+              "path": "/codeless/v3/v1.0/me/messages/@{encodeURIComponent(variables('MessageId'))}/markAsRead",
+              "queries": {
+                "mailboxAddress": "@variables('MailboxId')"
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runAfter": {
+              "Check_for_New_Booking_Exception": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Move_email_to_Exceptions_Folder": {
+            "type": "ApiConnection",
+            "inputs": {
+              "host": {
+                "connection": {
+                  "referenceName": "office365-2"
+                }
+              },
+              "method": "post",
+              "path": "/v2/Mail/Move/@{encodeURIComponent(variables('MessageId'))}",
+              "queries": {
+                "mailboxAddress": "ops-team@example.com",
+                "folderPath": "Id::AAMkADAwZjZlNjUwLTc3YmItNDMzNi05ZmU2LWZiMTc5NGNkY2E0NAAuAAAAAABE3AHlTPWVQIH7CNB9pGzBAQCMWQu1ZEwySKiDjfuXsbWoAAEP2YE4AAA="
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runAfter": {
+              "Mark_as_Read-Exception": [
+                "SUCCEEDED"
+              ]
+            },
+            "metadata": {
+              "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAOLkqWAAA=": "Exceptions",
+              "Id::AAMkADAwZjZlNjUwLTc3YmItNDMzNi05ZmU2LWZiMTc5NGNkY2E0NAAuAAAAAABE3AHlTPWVQIH7CNB9pGzBAQCMWQu1ZEwySKiDjfuXsbWoAAEP2YE4AAA=": "Exceptions",
+              "Id::AAMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAAAAACJgQu2GZn2QLF4JRFjsuGAAQDx1a6s1STrQJ2AyUXv-PTvAAATHS2lAAA=": "Exceptions",
+              "Id::AAMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODg2NQAuAAAAAACk24aDyawlSbECftFWNMeeAQAt8TLsdF5NR5arlKhocW5nAAAAAb-eAAA=": "Exceptions",
+              "Id::AQMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAADiYELthmZ9kCxeCURY7LhgAEA8dWurNUk60CdgMlF7-z07wAAAgEPAAAA": "Drafts"
+            }
+          },
+          "Terminate": {
+            "type": "Terminate",
+            "inputs": {
+              "runStatus": "Failed",
+              "runError": {
+                "code": "500",
+                "message": "One or more errors occurred while processing messages: \n\n@{body('Format_Errors')}"
+              }
+            },
+            "runAfter": {
+              "Move_email_to_Exceptions_Folder": [
+                "SUCCEEDED"
+              ]
+            }
+          }
+        },
+        "runAfter": {
+          "Try": [
+            "SUCCEEDED"
+          ]
+        }
+      },
+      "Email": {
+        "type": "ParseJson",
+        "inputs": {
+          "content": "@triggerBody()",
+          "schema": {
+            "properties": {
+              "attachments": {
+                "items": {
+                  "properties": {
+                    "@@odata.type": {
+                      "type": "string"
+                    },
+                    "contentBytes": {
+                      "type": "string"
+                    },
+                    "contentId": {},
+                    "contentType": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "isInline": {
+                      "type": "boolean"
+                    },
+                    "lastModifiedDateTime": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "bccRecipients": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "type": "string"
+              },
+              "bodyPreview": {
+                "type": "string"
+              },
+              "ccRecipients": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "conversationId": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "hasAttachments": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "importance": {
+                "type": "string"
+              },
+              "internetMessageId": {
+                "type": "string"
+              },
+              "isHtml": {
+                "type": "boolean"
+              },
+              "isRead": {
+                "type": "boolean"
+              },
+              "receivedDateTime": {
+                "type": "string"
+              },
+              "replyTo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "subject": {
+                "type": "string"
+              },
+              "toRecipients": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "runAfter": {
+          "MailboxId": [
+            "SUCCEEDED"
+          ]
+        }
+      },
+      "Eml_Blob": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "Eml_Blob",
+              "type": "string"
+            }
+          ]
+        },
+        "runAfter": {
+          "MessageId": [
+            "SUCCEEDED"
+          ]
+        }
+      },
+      "ExceptionDetails": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "ExceptionDetails",
+              "type": "string"
+            }
+          ]
+        },
+        "runAfter": {
+          "eml_content": [
+            "SUCCEEDED"
+          ]
+        }
+      },
+      "Get_rows_from_IgnoreList": {
+        "type": "Http",
+        "inputs": {
+          "uri": "@{parameters('AppServiceURL')}/azure_exclusion_list",
+          "method": "GET",
+          "queries": {
+            "emailid": "@{toLower(body('Email')?['from'])}"
+          }
+        },
+        "runAfter": {
+          "ExceptionDetails": [
+            "SUCCEEDED"
+          ]
+        },
+        "runtimeConfiguration": {
+          "contentTransfer": {
+            "transferMode": "Chunked"
+          }
+        }
+      },
+      "Ignore_List_Check": {
+        "type": "If",
+        "expression": {
+          "and": [
+            {
+              "equals": [
+                "@length(body('Get_rows_from_IgnoreList'))",
+                0
+              ]
+            }
+          ]
+        },
+        "actions": {
+          "Log_Email_Ignore-list_checked": {
+            "type": "Http",
+            "inputs": {
+              "uri": "@{parameters('AppServiceURL')}/azure_email_logs",
+              "method": "POST",
+              "body": {
+                "email_log_id": "@{guid()}",
+                "errormessage": "",
+                "messageid": "@{variables('uniqueId')}",
+                "status": "IgnoreListCheck-Passed"
+              }
+            },
+            "runtimeConfiguration": {
+              "contentTransfer": {
+                "transferMode": "Chunked"
+              }
+            }
+          },
+          "Set_ExceptionDetails-12": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while log Ignore List checked - @{body('Log_Email_Ignore-list_checked')}"
+            },
+            "runAfter": {
+              "Log_Email_Ignore-list_checked": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          }
+        },
+        "else": {
+          "actions": {
+            "Log_Email_as_IgnoreListFailed": {
+              "type": "Http",
+              "inputs": {
+                "uri": "@{parameters('AppServiceURL')}/azure_email_logs",
+                "method": "POST",
+                "body": {
+                  "email_log_id": "@{guid()}",
+                  "errormessage": "",
+                  "messageid": "@{variables('uniqueId')}",
+                  "status": "IgnoreListCheck-Failed"
+                }
+              },
+              "runtimeConfiguration": {
+                "contentTransfer": {
+                  "transferMode": "Chunked"
+                }
+              }
+            },
+            "Mark_Junk_Email_as_Read": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "referenceName": "office365-2"
+                  }
+                },
+                "method": "patch",
+                "body": {
+                  "isRead": true
+                },
+                "path": "/codeless/v3/v1.0/me/messages/@{encodeURIComponent(variables('MessageId'))}/markAsRead",
+                "queries": {
+                  "mailboxAddress": "@{variables('MailboxId')}"
+                },
+                "retryPolicy": {
+                  "type": "none"
+                }
+              },
+              "runAfter": {
+                "Log_Email_as_IgnoreListFailed": [
+                  "SUCCEEDED"
+                ]
+              }
+            },
+            "Move_Junk_email_to_Junk_Folder": {
+              "type": "ApiConnection",
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "referenceName": "office365-2"
+                  }
+                },
+                "method": "post",
+                "path": "/v2/Mail/Move/@{encodeURIComponent(variables('MessageId'))}",
+                "queries": {
+                  "mailboxAddress": "ops-team@example.com",
+                  "folderPath": "Id::AQMkADMxNmRmNDQAZC0xZTNkLTRlZmUtYjA1My0wMTQ4MzcyZDVkZTMALgAAA5SIooI_j5dIr5A0b2nfZSgBAL6DaN_mSnxAhRDsyUnx4wQAAAIBFwAAAA=="
+                },
+                "retryPolicy": {
+                  "type": "none"
+                }
+              },
+              "runAfter": {
+                "Mark_Junk_Email_as_Read": [
+                  "SUCCEEDED"
+                ]
+              },
+              "metadata": {
+                "Id::AAMkADA1ZjkwYjRhLTVhMzUtNGM3My04ZmM2LTUzNzU0ZjNhNDQxOQAuAAAAAAAndf6n9ZY0S6FDxNCxc7W6AQCyB55LiEZUQ5IGYXR4Sfj7AAACvXaaAAA=": "Exceptions",
+                "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAAAAEXAAA=": "Junk Email",
+                "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAAAAEtAAA=": "Archive",
+                "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAOLkqWAAA=": "Exceptions",
+                "Id::AAMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAAAAACJgQu2GZn2QLF4JRFjsuGAAQDx1a6s1STrQJ2AyUXv-PTvAAATHS2lAAA=": "Exceptions",
+                "Id::AAMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODg2NQAuAAAAAACk24aDyawlSbECftFWNMeeAQAt8TLsdF5NR5arlKhocW5nAAAAAb-eAAA=": "Exceptions",
+                "Id::AQMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAADiYELthmZ9kCxeCURY7LhgAEA8dWurNUk60CdgMlF7-z07wAAAgEPAAAA": "Drafts",
+                "Id::AQMkADM4NDU2ZTUxLTk5ADY1LTRhZWYtYTg1Yy0yYWJjYTc0YjRiN2UALgAAA0L6VVfz8wDbQYi5S502Y8wqAQA4lL8aC7a0San-VQt9WhkAAAMBFwAAAA==": "Junk Email",
+                "Id::AQMkADMxNmRmNDQAZC0xZTNkLTRlZmUtYjA1My0wMTQ4MzcyZDVkZTMALgAAA5SIooI_j5dIr5A0b2nfZSgBAL6DaN_mSnxAhRDsyUnx4wQAAAIBFwAAAA==": "Junk Email"
+              }
+            },
+            "Set_ExceptionDetails-13": {
+              "type": "SetVariable",
+              "inputs": {
+                "name": "ExceptionDetails",
+                "value": "Exception encountered while log email as Ignore List failed - @{body('Log_Email_as_IgnoreListFailed')}"
+              },
+              "runAfter": {
+                "Move_Junk_email_to_Junk_Folder": [
+                  "TIMEDOUT",
+                  "FAILED"
+                ]
+              }
+            },
+            "Terminate-IgnoreList": {
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Cancelled"
+              },
+              "runAfter": {
+                "Move_Junk_email_to_Junk_Folder": [
+                  "SUCCEEDED"
+                ]
+              }
+            }
+          }
+        },
+        "runAfter": {
+          "Get_rows_from_IgnoreList": [
+            "SUCCEEDED"
+          ]
+        }
+      },
+      "MailboxId": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "MailboxId",
+              "type": "string",
+              "value": "ops-team@example.com"
+            }
+          ]
+        },
+        "runAfter": {}
+      },
+      "MessageId": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "MessageId",
+              "type": "string",
+              "value": "@body('Email')?['id']"
+            }
+          ]
+        },
+        "runAfter": {
+          "uniqueId": [
+            "SUCCEEDED"
+          ]
+        }
+      },
+      "Sender": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "Sender",
+              "type": "string",
+              "value": "@body('Email')?['from']"
+            }
+          ]
+        },
+        "runAfter": {
+          "Eml_Blob": [
+            "SUCCEEDED"
+          ]
+        }
+      },
+      "Set_ExceptionDetails-11": {
+        "type": "SetVariable",
+        "inputs": {
+          "name": "ExceptionDetails",
+          "value": "Exception encountered while fetching Ignore List - @{body('Get_rows_from_IgnoreList')}"
+        },
+        "runAfter": {
+          "Get_rows_from_IgnoreList": [
+            "TIMEDOUT",
+            "FAILED"
+          ]
+        }
+      },
+      "Try": {
+        "type": "Scope",
+        "actions": {
+          "Booking_API_Response": {
+            "type": "ParseJson",
+            "inputs": {
+              "content": "@body('Booking_Ref_Validation_API')",
+              "schema": {
+                "properties": {
+                  "Contacts": {
+                    "items": {
+                      "properties": {
+                        "Address1": {
+                          "type": "string"
+                        },
+                        "Address2": {
+                          "type": "string"
+                        },
+                        "Address3": {
+                          "type": "string"
+                        },
+                        "Age": {
+                          "type": "string"
+                        },
+                        "BirthDate": {
+                          "type": "string"
+                        },
+                        "City": {
+                          "type": "string"
+                        },
+                        "Country": {
+                          "type": "string"
+                        },
+                        "Email": {
+                          "type": "string"
+                        },
+                        "FirstName": {
+                          "type": "string"
+                        },
+                        "Gender": {
+                          "type": "string"
+                        },
+                        "Housename": {
+                          "type": "string"
+                        },
+                        "Id": {
+                          "type": "string"
+                        },
+                        "LastName": {
+                          "type": "string"
+                        },
+                        "LoyaltyLevel": {
+                          "type": "string"
+                        },
+                        "MiddleName": {
+                          "type": "string"
+                        },
+                        "Mobile": {
+                          "type": "string"
+                        },
+                        "Phone": {
+                          "type": "string"
+                        },
+                        "PostCode": {
+                          "type": "string"
+                        },
+                        "StateOrCounty": {
+                          "type": "string"
+                        },
+                        "Suffix": {
+                          "type": "string"
+                        },
+                        "Title": {
+                          "type": "string"
+                        },
+                        "WebLogin": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "runAfter": {
+              "Booking_Ref_Validation_API": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Booking_Ref_Check": {
+            "type": "If",
+            "expression": {
+              "and": [
+                {
+                  "equals": [
+                    "@length(body('Booking_API_Response')?['Bookings'])",
+                    0
+                  ]
+                }
+              ]
+            },
+            "actions": {
+              "Log_Booking_Validation_Failed": {
+                "type": "Http",
+                "inputs": {
+                  "uri": "@{parameters('AppServiceURL')}/azure_email_logs",
+                  "method": "POST",
+                  "body": {
+                    "email_log_id": "@{guid()}",
+                    "errormessage": "",
+                    "messageid": "@{variables('uniqueId')}",
+                    "status": "BookingValidation-Failed"
+                  }
+                },
+                "runtimeConfiguration": {
+                  "contentTransfer": {
+                    "transferMode": "Chunked"
+                  }
+                }
+              },
+              "Mark_as_Read-Exception_1": {
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "referenceName": "office365-2"
+                    }
+                  },
+                  "method": "patch",
+                  "body": {
+                    "isRead": true
+                  },
+                  "path": "/codeless/v3/v1.0/me/messages/@{encodeURIComponent(variables('MessageId'))}/markAsRead",
+                  "queries": {
+                    "mailboxAddress": "@variables('MailboxId')"
+                  },
+                  "retryPolicy": {
+                    "type": "none"
+                  }
+                },
+                "runAfter": {
+                  "Log_Booking_Validation_Failed": [
+                    "SUCCEEDED"
+                  ]
+                }
+              },
+              "Move_email_to_Exceptions_Folder_1": {
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "referenceName": "office365-2"
+                    }
+                  },
+                  "method": "post",
+                  "path": "/v2/Mail/Move/@{encodeURIComponent(variables('MessageId'))}",
+                  "queries": {
+                    "mailboxAddress": "ops-team@example.com",
+                    "folderPath": "Id::AAMkADAwZjZlNjUwLTc3YmItNDMzNi05ZmU2LWZiMTc5NGNkY2E0NAAuAAAAAABE3AHlTPWVQIH7CNB9pGzBAQCMWQu1ZEwySKiDjfuXsbWoAAEP2YE4AAA="
+                  },
+                  "retryPolicy": {
+                    "type": "none"
+                  }
+                },
+                "runAfter": {
+                  "Mark_as_Read-Exception_1": [
+                    "SUCCEEDED"
+                  ]
+                },
+                "metadata": {
+                  "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAOLkqWAAA=": "Exceptions",
+                  "Id::AAMkADAwZjZlNjUwLTc3YmItNDMzNi05ZmU2LWZiMTc5NGNkY2E0NAAuAAAAAABE3AHlTPWVQIH7CNB9pGzBAQCMWQu1ZEwySKiDjfuXsbWoAAEP2YE4AAA=": "Exceptions",
+                  "Id::AAMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAAAAACJgQu2GZn2QLF4JRFjsuGAAQDx1a6s1STrQJ2AyUXv-PTvAAATHS2lAAA=": "Exceptions",
+                  "Id::AAMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODg2NQAuAAAAAACk24aDyawlSbECftFWNMeeAQAt8TLsdF5NR5arlKhocW5nAAAAAb-eAAA=": "Exceptions",
+                  "Id::AQMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAADiYELthmZ9kCxeCURY7LhgAEA8dWurNUk60CdgMlF7-z07wAAAgEPAAAA": "Drafts"
+                }
+              },
+              "Send_email_for_Booking_Ref_Validation_failed": {
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "referenceName": "office365-2"
+                    }
+                  },
+                  "method": "post",
+                  "body": {
+                    "To": "@parameters('BookingReferenceNumFailedRecipients')",
+                    "Subject": "GenAI Notification: Manual Intervention Required for Unknown Booking",
+                    "Body": "<p class=\"editor-paragraph\">Dear Team,</p><br><p class=\"editor-paragraph\">This is an automated message from our system to inform you that we have received correspondence from a sender whose booking is not currently registered in our Enterprise CRM CRM system. Manual intervention is required to process this communication and take appropriate action.</p><br><p class=\"editor-paragraph\">Details of the received correspondence:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Sender: @{body('Email')?['from']}</li><li class=\"editor-listitem\">Booking Ref No: @{json(body('Trigger_LLM_for_Extract_Booking_Ref_No'))?['BRN']\r\n}</li><li class=\"editor-listitem\">Date Received: @{body('Email')?['receivedDateTime']}</li><li class=\"editor-listitem\">Subject: @{body('Email')?['subject']}</li></ul><p class=\"editor-paragraph\">Please note:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Do not reply to this automated email.</li><li class=\"editor-listitem\">The original correspondence is attached to this message for your reference.</li></ul><p class=\"editor-paragraph\"><b><strong class=\"editor-text-bold\">This is an automated message. Please do not reply.</strong></b></p>",
+                    "Attachments": [
+                      {
+                        "ContentBytes": "@variables('Eml_Blob')",
+                        "Name": "@{body('Email')?['subject']}.eml"
+                      }
+                    ],
+                    "Importance": "Normal"
+                  },
+                  "path": "/v2/Mail",
+                  "retryPolicy": {
+                    "type": "fixed",
+                    "count": 2,
+                    "interval": "PT5S"
+                  }
+                },
+                "runAfter": {
+                  "Move_email_to_Exceptions_Folder_1": [
+                    "SUCCEEDED"
+                  ]
+                }
+              },
+              "Set_ExceptionDetails-15": {
+                "type": "SetVariable",
+                "inputs": {
+                  "name": "ExceptionDetails",
+                  "value": "Exception encountered while Log booking validation failed - @{body('Log_Booking_Validation_Failed')}"
+                },
+                "runAfter": {
+                  "Log_Booking_Validation_Failed": [
+                    "TIMEDOUT",
+                    "FAILED"
+                  ]
+                }
+              },
+              "Terminate_2": {
+                "type": "Terminate",
+                "inputs": {
+                  "runStatus": "Failed",
+                  "runError": {
+                    "code": "500",
+                    "message": "Invalid Booking ref Number"
+                  }
+                },
+                "runAfter": {
+                  "Send_email_for_Booking_Ref_Validation_failed": [
+                    "SUCCEEDED"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "actions": {
+                "Log_Email_as_BookingValidation-Passed": {
+                  "type": "Http",
+                  "inputs": {
+                    "uri": "@{parameters('AppServiceURL')}/azure_email_logs",
+                    "method": "POST",
+                    "body": {
+                      "email_log_id": "@{guid()}",
+                      "errormessage": "",
+                      "messageid": "@{variables('uniqueId')}",
+                      "status": "BookingValidation-Passed"
+                    }
+                  },
+                  "runtimeConfiguration": {
+                    "contentTransfer": {
+                      "transferMode": "Chunked"
+                    }
+                  }
+                },
+                "Set_ExceptionDetails-16": {
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "ExceptionDetails",
+                    "value": "Exception encountered while Log email as booking validation passed - @{body('Log_Email_as_BookingValidation-Passed')}"
+                  },
+                  "runAfter": {
+                    "Log_Email_as_BookingValidation-Passed": [
+                      "TIMEDOUT",
+                      "FAILED"
+                    ]
+                  }
+                }
+              }
+            },
+            "runAfter": {
+              "Booking_API_Response": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Booking_Ref_Validation_API": {
+            "type": "Http",
+            "inputs": {
+              "uri": "@{parameters('Enterprise CRMURLQA')}/rest/api/v1/bookings",
+              "method": "GET",
+              "headers": {
+                "Authorization": "@{body('Enterprise CRM_CRM_Key')?['value']}"
+              },
+              "queries": {
+                "BookingCompanyCode": "HA",
+                "BookingNumber": "@{json(body('Trigger_LLM_for_Extract_Booking_Ref_No'))?['BRN']}",
+                "ProductCompanyCode": "HA"
+              },
+              "retryPolicy": {
+                "type": "fixed",
+                "count": 2,
+                "interval": "PT5S"
+              }
+            },
+            "runAfter": {
+              "Enterprise CRM_CRM_Key": [
+                "SUCCEEDED"
+              ]
+            },
+            "runtimeConfiguration": {
+              "contentTransfer": {
+                "transferMode": "Chunked"
+              }
+            }
+          },
+          "Classification_check": {
+            "type": "If",
+            "expression": {
+              "and": [
+                {
+                  "equals": [
+                    "@json(body('Trigger_LLM_for_Email_Classification'))['result']",
+                    "@null"
+                  ]
+                }
+              ]
+            },
+            "actions": {
+              "Email_Classification_Failed": {
+                "type": "Terminate",
+                "inputs": {
+                  "runStatus": "Failed",
+                  "runError": {
+                    "code": "400",
+                    "message": "Email Classification Failed"
+                  }
+                },
+                "runAfter": {
+                  "Move_email_to_Classification": [
+                    "SUCCEEDED"
+                  ]
+                }
+              },
+              "Mark_as_Read_if_Classification_failed": {
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "referenceName": "office365-2"
+                    }
+                  },
+                  "method": "patch",
+                  "body": {
+                    "isRead": true
+                  },
+                  "path": "/codeless/v3/v1.0/me/messages/@{encodeURIComponent(variables('MessageId'))}/markAsRead",
+                  "queries": {
+                    "mailboxAddress": "@{variables('MailboxId')}"
+                  },
+                  "retryPolicy": {
+                    "type": "none"
+                  }
+                },
+                "runAfter": {
+                  "Send_email_for_Classification-failed": [
+                    "SUCCEEDED"
+                  ]
+                }
+              },
+              "Move_email_to_Classification": {
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "referenceName": "office365-2"
+                    }
+                  },
+                  "method": "post",
+                  "path": "/v2/Mail/Move/@{encodeURIComponent(variables('MessageId'))}",
+                  "queries": {
+                    "mailboxAddress": "ops-team@example.com",
+                    "folderPath": "Id::AAMkADAwZjZlNjUwLTc3YmItNDMzNi05ZmU2LWZiMTc5NGNkY2E0NAAuAAAAAABE3AHlTPWVQIH7CNB9pGzBAQCMWQu1ZEwySKiDjfuXsbWoAAEP2YE4AAA="
+                  },
+                  "retryPolicy": {
+                    "type": "none"
+                  }
+                },
+                "runAfter": {
+                  "Mark_as_Read_if_Classification_failed": [
+                    "SUCCEEDED"
+                  ]
+                },
+                "metadata": {
+                  "Id::AAMkADA1ZjkwYjRhLTVhMzUtNGM3My04ZmM2LTUzNzU0ZjNhNDQxOQAuAAAAAAAndf6n9ZY0S6FDxNCxc7W6AQCyB55LiEZUQ5IGYXR4Sfj7AAACvXaaAAA=": "Exceptions",
+                  "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAOLkqWAAA=": "Exceptions",
+                  "Id::AAMkADAwZjZlNjUwLTc3YmItNDMzNi05ZmU2LWZiMTc5NGNkY2E0NAAuAAAAAABE3AHlTPWVQIH7CNB9pGzBAQCMWQu1ZEwySKiDjfuXsbWoAAEP2YE4AAA=": "Exceptions",
+                  "Id::AAMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAAAAACJgQu2GZn2QLF4JRFjsuGAAQDx1a6s1STrQJ2AyUXv-PTvAAATHS2lAAA=": "Exceptions",
+                  "Id::AAMkADQ1ZTNjMzY5LTIwMGItNDBjOS04N2ZhLTczZDQ5ZTNlODE3MQAuAAAAAABgobrKAYlRSJZzbPlaYIs5AQDpr5APEuvnSqfD5STMKLQJAAAByqYOAAA=": "Junk Email",
+                  "Id::AAMkADQ1ZTNjMzY5LTIwMGItNDBjOS04N2ZhLTczZDQ5ZTNlODE3MQAuAAAAAABgobrKAYlRSJZzbPlaYIs5AQDpr5APEuvnSqfD5STMKLQJAAAByqYbAAA=": "Archive",
+                  "Id::AAMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODg2NQAuAAAAAACk24aDyawlSbECftFWNMeeAQAt8TLsdF5NR5arlKhocW5nAAAAAb-eAAA=": "Exceptions",
+                  "Id::AQMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAADiYELthmZ9kCxeCURY7LhgAEA8dWurNUk60CdgMlF7-z07wAAAgEPAAAA": "Drafts"
+                }
+              },
+              "Send_email_for_Classification-failed": {
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "referenceName": "office365-2"
+                    }
+                  },
+                  "method": "post",
+                  "body": {
+                    "To": "@parameters('BusinessExceptionsRecipients_PCC_HAL')",
+                    "Subject": "GenAI Notification: Manual Intervention Required for Classification failed",
+                    "Body": "<p class=\"editor-paragraph\">Dear Team,</p><br><p class=\"editor-paragraph\">This is an automated message from our system to inform you that we have received correspondence from a sender not currently registered in our Enterprise CRM CRM system. Manual intervention is required to process this communication and take appropriate action.</p><br><p class=\"editor-paragraph\">Details of the received correspondence:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Sender: @{body('Email')?['from']}</li><li class=\"editor-listitem\">Booking Ref No: @{json(body('Trigger_LLM_for_Extract_Booking_Ref_No'))?['BRN']\n}</li><li class=\"editor-listitem\">Date Received: @{body('Email')?['receivedDateTime']}</li><li class=\"editor-listitem\">Subject: @{body('Email')?['subject']}</li></ul><p class=\"editor-paragraph\">Please note:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Do not reply to this automated email.</li><li class=\"editor-listitem\">The original correspondence is attached to this message for your reference.</li></ul><p class=\"editor-paragraph\"><b><strong class=\"editor-text-bold\">This is an automated message. Please do not reply.</strong></b></p>",
+                    "Attachments": [
+                      {
+                        "ContentBytes": "@variables('Eml_Blob')",
+                        "Name": "@{body('Email')?['subject']}.eml"
+                      }
+                    ],
+                    "Importance": "Normal"
+                  },
+                  "path": "/v2/Mail",
+                  "retryPolicy": {
+                    "type": "fixed",
+                    "count": 2,
+                    "interval": "PT5S"
+                  }
+                }
+              }
+            },
+            "else": {
+              "actions": {}
+            },
+            "runAfter": {
+              "Trigger_LLM_for_Email_Classification": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Create_EML_File": {
+            "type": "Http",
+            "inputs": {
+              "uri": "@{parameters('AppServiceURL')}/upload-file-gr",
+              "method": "POST",
+              "body": {
+                "fileContent": "@{variables('eml_content')}",
+                "filePath": "\\@{variables('uniqueId')}.eml"
+              }
+            },
+            "runtimeConfiguration": {
+              "contentTransfer": {
+                "transferMode": "Chunked"
+              }
+            }
+          },
+          "Create_Email_.eml": {
+            "type": "ServiceProvider",
+            "inputs": {
+              "parameters": {
+                "blobUri": "mails/@{variables('uniqueId')}.eml",
+                "content": "From: @{body('Email')?['from']}\nTo: @{body('Email')?['toRecipients']}\nSubject: @{body('Email')?['subject']}\nDate: @{formatDateTime(body('Email')?['receivedDateTime'], 'r')}\nContent-Type: text/html; charset=\"UTF-8\"\n\n@{body('Email')?['body']}",
+                "overrideIfExists": "true"
+              },
+              "serviceProviderConfiguration": {
+                "connectionName": "AzureBlob",
+                "operationId": "uploadBlobFromUri",
+                "serviceProviderId": "/serviceProviders/AzureBlob"
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runAfter": {
+              "Create_EML_File": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Get_Email.eml": {
+            "type": "ServiceProvider",
+            "inputs": {
+              "parameters": {
+                "blobUri": "mails/@{variables('uniqueId')}.eml"
+              },
+              "serviceProviderConfiguration": {
+                "connectionName": "AzureBlob",
+                "operationId": "readBlobFromUri",
+                "serviceProviderId": "/serviceProviders/AzureBlob"
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runAfter": {
+              "Create_Email_.eml": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Has_Booking_Ref_No": {
+            "type": "If",
+            "expression": {
+              "and": [
+                {
+                  "not": {
+                    "equals": [
+                      "@json(body('Trigger_LLM_for_Extract_Booking_Ref_No'))?['BRN']",
+                      ""
+                    ]
+                  }
+                },
+                {
+                  "not": {
+                    "equals": [
+                      "@json(body('Trigger_LLM_for_Extract_Booking_Ref_No'))?['BRN']\r\n\r\n",
+                      "@null"
+                    ]
+                  }
+                }
+              ]
+            },
+            "actions": {
+              "Log_Email_as_BookingRefFound-Passed": {
+                "type": "Http",
+                "inputs": {
+                  "uri": "@{parameters('AppServiceURL')}/azure_email_logs",
+                  "method": "POST",
+                  "body": {
+                    "email_log_id": "@{guid()}",
+                    "errormessage": "",
+                    "messageid": "@{variables('uniqueId')}",
+                    "status": "BookingRefFound-Passed"
+                  }
+                },
+                "runtimeConfiguration": {
+                  "contentTransfer": {
+                    "transferMode": "Chunked"
+                  }
+                }
+              },
+              "Set_ExceptionDetails-9": {
+                "type": "SetVariable",
+                "inputs": {
+                  "name": "ExceptionDetails",
+                  "value": "Exception encountered while Log Email BookingRefFound Passed - @{body('Log_Email_as_BookingRefFound-Passed')}"
+                },
+                "runAfter": {
+                  "Log_Email_as_BookingRefFound-Passed": [
+                    "TIMEDOUT",
+                    "FAILED"
+                  ]
+                }
+              }
+            },
+            "else": {
+              "actions": {
+                "Log_Email_as_BookingRefFound-Failed": {
+                  "type": "Http",
+                  "inputs": {
+                    "uri": "@{parameters('AppServiceURL')}/azure_email_logs",
+                    "method": "POST",
+                    "body": {
+                      "email_log_id": "@{guid()}",
+                      "errormessage": "",
+                      "messageid": "@{variables('uniqueId')}",
+                      "status": "BookingRefFound-Failed"
+                    }
+                  },
+                  "runtimeConfiguration": {
+                    "contentTransfer": {
+                      "transferMode": "Chunked"
+                    }
+                  }
+                },
+                "Set_ExceptionDetails-10": {
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "ExceptionDetails",
+                    "value": "Exception encountered while extracting booking reference number - @{body('Log_Email_as_BookingRefFound-Failed')}"
+                  },
+                  "runAfter": {
+                    "Log_Email_as_BookingRefFound-Failed": [
+                      "TIMEDOUT",
+                      "FAILED"
+                    ]
+                  }
+                },
+                "Terminate_1": {
+                  "type": "Terminate",
+                  "inputs": {
+                    "runStatus": "Failed",
+                    "runError": {
+                      "code": "402",
+                      "message": "Reference number is not found"
+                    }
+                  },
+                  "runAfter": {
+                    "Log_Email_as_BookingRefFound-Failed": [
+                      "SUCCEEDED"
+                    ]
+                  }
+                }
+              }
+            },
+            "runAfter": {
+              "Trigger_LLM_for_Extract_Booking_Ref_No": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Insert_Email": {
+            "type": "Http",
+            "inputs": {
+              "uri": "@{parameters('AppServiceURL')}/azure_insert_mail_body",
+              "method": "POST",
+              "body": {
+                "bccrecipients": "@body('Email')?['bccRecipients']",
+                "body": "@body('Email')?['body']",
+                "bodypreview": "@body('Email')?['bodyPreview']",
+                "ccrecipients": "@body('Email')?['ccRecipients']",
+                "conversationid": "@body('Email')?['conversationId']",
+                "email_body_id": "@{guid()}",
+                "hasattachments": "@body('Email')?['hasAttachments']",
+                "id": "@variables('uniqueId')",
+                "importance": "@body('Email')?['importance']",
+                "ishtml": true,
+                "messageid": "@variables('MessageId')",
+                "module": "TextMail",
+                "sender": "@body('Email')?['from']",
+                "subject": "@body('Email')?['subject']",
+                "torecipients": "@body('Email')?['toRecipients']",
+                "usecase": "GRC"
+              }
+            },
+            "runAfter": {
+              "Set_Eml_Blob": [
+                "SUCCEEDED"
+              ]
+            },
+            "runtimeConfiguration": {
+              "contentTransfer": {
+                "transferMode": "Chunked"
+              }
+            }
+          },
+          "Insert_Email_Failed": {
+            "type": "Terminate",
+            "inputs": {
+              "runStatus": "Failed",
+              "runError": {
+                "code": "400",
+                "message": "Insert Email Failed"
+              }
+            },
+            "runAfter": {
+              "Set_ExceptionDetails-3": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Log_Completed": {
+            "type": "Http",
+            "inputs": {
+              "uri": "@{parameters('AppServiceURL')}/azure_email_logs",
+              "method": "POST",
+              "body": {
+                "email_log_id": "@guid()",
+                "errormessage": "",
+                "messageid": "@variables('uniqueId')",
+                "status": "Completed"
+              }
+            },
+            "runAfter": {
+              "Trigger_LLM_for_Email_Summarization": [
+                "SUCCEEDED"
+              ]
+            },
+            "runtimeConfiguration": {
+              "contentTransfer": {
+                "transferMode": "Chunked"
+              }
+            }
+          },
+          "Log_Email_as_Preprocessed": {
+            "type": "Http",
+            "inputs": {
+              "uri": "@{parameters('AppServiceURL')}/azure_email_logs",
+              "method": "POST",
+              "body": {
+                "email_log_id": "@guid()",
+                "errormessage": "",
+                "messageid": "@variables('uniqueId')",
+                "status": "PreProcessed"
+              }
+            },
+            "runAfter": {
+              "Parse_Response": [
+                "SUCCEEDED"
+              ]
+            },
+            "runtimeConfiguration": {
+              "contentTransfer": {
+                "transferMode": "Chunked"
+              }
+            }
+          },
+          "Loop_Attachments": {
+            "type": "Foreach",
+            "foreach": "@body('Email')?['attachments']",
+            "actions": {
+              "Save_Attachment_1": {
+                "type": "Http",
+                "inputs": {
+                  "uri": "@{parameters('AppServiceURL')}/azure_email_attachments",
+                  "method": "POST",
+                  "body": {
+                    "attachment_name": "@item()?['name']",
+                    "attachment_path": "@body('Store_Attachment_1')?['properties']?['blobFullPathWithContainer']",
+                    "email_attachment_id": "@guid()",
+                    "messageid": "@variables('uniqueId')"
+                  }
+                },
+                "runAfter": {
+                  "Store_Attachment_1": [
+                    "SUCCEEDED"
+                  ]
+                },
+                "runtimeConfiguration": {
+                  "contentTransfer": {
+                    "transferMode": "Chunked"
+                  }
+                }
+              },
+              "Set_ExceptionDetails-4": {
+                "type": "SetVariable",
+                "inputs": {
+                  "name": "ExceptionDetails",
+                  "value": "Exception encountered while store the attachment - @{body('Store_Attachment_1')?['properties']?['contentType']}"
+                },
+                "runAfter": {
+                  "Store_Attachment_1": [
+                    "FAILED",
+                    "TIMEDOUT"
+                  ]
+                }
+              },
+              "Set_ExceptionDetails-5": {
+                "type": "SetVariable",
+                "inputs": {
+                  "name": "ExceptionDetails",
+                  "value": "Exception encountered while save the attachment - @{body('Save_Attachment_1')}"
+                },
+                "runAfter": {
+                  "Save_Attachment_1": [
+                    "TIMEDOUT",
+                    "FAILED"
+                  ]
+                }
+              },
+              "Store_Attachment_1": {
+                "type": "ServiceProvider",
+                "inputs": {
+                  "parameters": {
+                    "blobUri": "audio-files/@{variables('MessageId')}/@{item()?['name']}",
+                    "content": {
+                      "$content": "@{item()?['contentBytes']}",
+                      "$content-type": "@{item()?['contentType']}"
+                    },
+                    "overrideIfExists": "true"
+                  },
+                  "serviceProviderConfiguration": {
+                    "connectionName": "AzureBlob-1",
+                    "operationId": "uploadBlobFromUri",
+                    "serviceProviderId": "/serviceProviders/AzureBlob"
+                  },
+                  "retryPolicy": {
+                    "type": "none"
+                  }
+                }
+              }
+            },
+            "runAfter": {
+              "Insert_Email": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Mark_as_Read": {
+            "type": "ApiConnection",
+            "inputs": {
+              "host": {
+                "connection": {
+                  "referenceName": "office365-2"
+                }
+              },
+              "method": "patch",
+              "body": {
+                "isRead": true
+              },
+              "path": "/codeless/v3/v1.0/me/messages/@{encodeURIComponent(variables('MessageId'))}/markAsRead",
+              "queries": {
+                "mailboxAddress": "@variables('MailboxId')"
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runAfter": {
+              "Trigger_Create_SR": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Move_email_to_Completed_Folder": {
+            "type": "ApiConnection",
+            "inputs": {
+              "host": {
+                "connection": {
+                  "referenceName": "office365-2"
+                }
+              },
+              "method": "post",
+              "path": "/v2/Mail/Move/@{encodeURIComponent(variables('MessageId'))}",
+              "queries": {
+                "mailboxAddress": "ops-team@example.com",
+                "folderPath": "Id::AAMkADAwZjZlNjUwLTc3YmItNDMzNi05ZmU2LWZiMTc5NGNkY2E0NAAuAAAAAABE3AHlTPWVQIH7CNB9pGzBAQCMWQu1ZEwySKiDjfuXsbWoAAD5GraoAAA="
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runAfter": {
+              "Mark_as_Read": [
+                "SUCCEEDED"
+              ]
+            },
+            "metadata": {
+              "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAOLkqVAAA=": "Completed",
+              "Id::AAMkADAwZjZlNjUwLTc3YmItNDMzNi05ZmU2LWZiMTc5NGNkY2E0NAAuAAAAAABE3AHlTPWVQIH7CNB9pGzBAQCMWQu1ZEwySKiDjfuXsbWoAAD5GraoAAA=": "Completed",
+              "Id::AAMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAAAAACJgQu2GZn2QLF4JRFjsuGAAQDx1a6s1STrQJ2AyUXv-PTvAAATHS2lAAA=": "Exceptions",
+              "Id::AAMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAAAAACJgQu2GZn2QLF4JRFjsuGAAQDx1a6s1STrQJ2AyUXv-PTvAAATHS2nAAA=": "Completed",
+              "Id::AAMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODg2NQAuAAAAAACk24aDyawlSbECftFWNMeeAQAt8TLsdF5NR5arlKhocW5nAAAAAb-dAAA=": "Completed",
+              "Id::AQMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAADiYELthmZ9kCxeCURY7LhgAEA8dWurNUk60CdgMlF7-z07wAAAgEPAAAA": "Drafts"
+            }
+          },
+          "Parse_Classification": {
+            "type": "ParseJson",
+            "inputs": {
+              "content": "@body('Trigger_LLM_for_Email_Classification')",
+              "schema": {
+                "properties": {
+                  "result": {
+                    "properties": {
+                      "category": {
+                        "type": "string"
+                      },
+                      "confidence_score": {
+                        "oneOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "runAfter": {
+              "Classification_check": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Parse_Response": {
+            "type": "ParseJson",
+            "inputs": {
+              "content": "@body('Trigger_Pre_Processor')",
+              "schema": {
+                "properties": {
+                  "result": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "runAfter": {
+              "Trigger_Pre_Processor": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Set_Eml_Blob": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "Eml_Blob",
+              "value": "@binary(body('Get_Email.eml')?['content'])?['$content']"
+            },
+            "runAfter": {
+              "Get_Email.eml": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Set_ExceptionDetails": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while saving EML file - @{body('Create_EML_File')}"
+            },
+            "runAfter": {
+              "Create_EML_File": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          },
+          "Set_ExceptionDetails-1": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while saving EML file - @{body('Create_Email_.eml')}"
+            },
+            "runAfter": {
+              "Create_Email_.eml": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          },
+          "Set_ExceptionDetails-14": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while Booking reference validation API - @{body('Booking_Ref_Validation_API')}"
+            },
+            "runAfter": {
+              "Booking_Ref_Validation_API": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          },
+          "Set_ExceptionDetails-17": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while Trigger LLM for rephrasing - @{body('Trigger_LLM_for_Rephrasing')}"
+            },
+            "runAfter": {
+              "Trigger_LLM_for_Rephrasing": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          },
+          "Set_ExceptionDetails-18": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while Trigger LLM for email classification - @{body('Trigger_LLM_for_Email_Classification')}"
+            },
+            "runAfter": {
+              "Trigger_LLM_for_Email_Classification": [
+                "FAILED",
+                "TIMEDOUT"
+              ]
+            }
+          },
+          "Set_ExceptionDetails-19": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while Trigger LLM for email summarization - @{body('Trigger_LLM_for_Email_Summarization')}"
+            },
+            "runAfter": {
+              "Trigger_LLM_for_Email_Summarization": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          },
+          "Set_ExceptionDetails-2": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while reading EML file - @{body('Get_Email.eml')?['content']}"
+            },
+            "runAfter": {
+              "Get_Email.eml": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          },
+          "Set_ExceptionDetails-20": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while Log completed - @{body('Log_Completed')}"
+            },
+            "runAfter": {
+              "Log_Completed": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          },
+          "Set_ExceptionDetails-24": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while Trigger LLM Classification - @{body('Trigger_LLM_for_Email_Classification')}"
+            },
+            "runAfter": {
+              "Parse_Classification": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          },
+          "Set_ExceptionDetails-3": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while inserting email in database - @{body('Insert_Email')}"
+            },
+            "runAfter": {
+              "Insert_Email": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          },
+          "Set_ExceptionDetails-6": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while preprocessing email - @{body('Trigger_Pre_Processor')}"
+            },
+            "runAfter": {
+              "Trigger_Pre_Processor": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          },
+          "Set_ExceptionDetails-7": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while logging into database - @{body('Log_Email_as_Preprocessed')}"
+            },
+            "runAfter": {
+              "Log_Email_as_Preprocessed": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          },
+          "Set_ExceptionDetails-8": {
+            "type": "SetVariable",
+            "inputs": {
+              "name": "ExceptionDetails",
+              "value": "Exception encountered while extracting booking reference number - @{body('Trigger_LLM_for_Extract_Booking_Ref_No')}"
+            },
+            "runAfter": {
+              "Trigger_LLM_for_Extract_Booking_Ref_No": [
+                "TIMEDOUT",
+                "FAILED"
+              ]
+            }
+          },
+          "Enterprise CRM_CRM_Key": {
+            "type": "ServiceProvider",
+            "inputs": {
+              "parameters": {
+                "secretName": "Enterprise CRM-API-Key"
+              },
+              "serviceProviderConfiguration": {
+                "connectionName": "keyVault-1",
+                "operationId": "getSecret",
+                "serviceProviderId": "/serviceProviders/keyVault"
+              }
+            },
+            "runAfter": {
+              "Has_Booking_Ref_No": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Success": {
+            "type": "Terminate",
+            "inputs": {
+              "runStatus": "Succeeded"
+            },
+            "runAfter": {
+              "Move_email_to_Completed_Folder": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Trigger_Create_SR": {
+            "type": "If",
+            "expression": {
+              "and": [
+                {
+                  "equals": [
+                    "@parameters('TriggerCreateSR')",
+                    "@true"
+                  ]
+                }
+              ]
+            },
+            "actions": {
+              "ActivitySubType_Check": {
+                "type": "If",
+                "expression": {
+                  "and": [
+                    {
+                      "equals": [
+                        "@body('Parse_Classification')?['result']?['category']",
+                        "Uncategorized"
+                      ]
+                    }
+                  ]
+                },
+                "actions": {
+                  "Create_SR_API-Uncategorized": {
+                    "type": "Http",
+                    "inputs": {
+                      "uri": "@{parameters('Enterprise CRMURLQA')}/rest/api/v1/genaiservicerequest",
+                      "method": "POST",
+                      "headers": {
+                        "Authorization": "@{body('Enterprise CRM_CRM_Key')?['value']}"
+                      },
+                      "body": {
+                        "ServiceRequest": {
+                          "Attachment": {
+                            "FilePath": "@{replace(parameters('SMB_Path'), 'files.enterprise.example.com', 'crmfiles')}\\@{variables('uniqueId')}.eml"
+                          },
+                          "BookingNumber": "@{json(body('Trigger_LLM_for_Extract_Booking_Ref_No'))?['BRN']}",
+                          "CruiseCompany": {
+                            "BookingCompanyCode": "HA",
+                            "ProductCompanyCode": "HA"
+                          },
+                          "Email": {
+                            "Email": ""
+                          },
+                          "SRType": "ENQUIRY",
+                          "Summary": "@{body('Trigger_LLM_for_Email_Summarization')}"
+                        }
+                      },
+                      "retryPolicy": {
+                        "type": "none"
+                      }
+                    },
+                    "runtimeConfiguration": {
+                      "contentTransfer": {
+                        "transferMode": "Chunked"
+                      }
+                    }
+                  },
+                  "Create_SR_API_Failed-1": {
+                    "type": "Terminate",
+                    "inputs": {
+                      "runStatus": "Failed",
+                      "runError": {
+                        "code": "400",
+                        "message": "Create SR API Failed"
+                      }
+                    },
+                    "runAfter": {
+                      "Create_SR_API-Uncategorized": [
+                        "SUCCEEDED"
+                      ]
+                    }
+                  },
+                  "Set_ExceptionDetails-22": {
+                    "type": "SetVariable",
+                    "inputs": {
+                      "name": "ExceptionDetails",
+                      "value": "Exception encountered while Log ActivitySubType Uncategorized Failed - @{body('Create_SR_API-Uncategorized')}"
+                    },
+                    "runAfter": {
+                      "Create_SR_API-Uncategorized": [
+                        "TIMEDOUT",
+                        "FAILED"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "actions": {
+                    "Create_SR_API": {
+                      "type": "Http",
+                      "inputs": {
+                        "uri": "@{parameters('Enterprise CRMURLQA')}/rest/api/v1/genaiservicerequest",
+                        "method": "POST",
+                        "headers": {
+                          "Authorization": "@{body('Enterprise CRM_CRM_Key')?['value']}"
+                        },
+                        "body": {
+                          "ServiceRequest": {
+                            "Attachment": {
+                              "FilePath": "@{replace(parameters('SMB_Path'), 'files.enterprise.example.com', 'crmfiles')}\\@{variables('uniqueId')}.eml"
+                            },
+                            "BookingNumber": "@{json(body('Trigger_LLM_for_Extract_Booking_Ref_No'))?['BRN']}",
+                            "CruiseCompany": {
+                              "BookingCompanyCode": "HA",
+                              "ProductCompanyCode": "HA"
+                            },
+                            "Email": {
+                              "Email": ""
+                            },
+                            "SRType": "GUEST @{json(body('Trigger_LLM_for_Email_Classification'))?['result']?['category']}",
+                            "Summary": "@{body('Trigger_LLM_for_Email_Summarization')}"
+                          }
+                        },
+                        "retryPolicy": {
+                          "type": "none"
+                        }
+                      },
+                      "runtimeConfiguration": {
+                        "contentTransfer": {
+                          "transferMode": "Chunked"
+                        }
+                      }
+                    },
+                    "Create_SR_API_Failed": {
+                      "type": "Terminate",
+                      "inputs": {
+                        "runStatus": "Failed",
+                        "runError": {
+                          "code": "400",
+                          "message": "Create SR API Failed"
+                        }
+                      },
+                      "runAfter": {
+                        "Create_SR_API": [
+                          "SUCCEEDED"
+                        ]
+                      }
+                    },
+                    "Set_ExceptionDetails-21": {
+                      "type": "SetVariable",
+                      "inputs": {
+                        "name": "ExceptionDetails",
+                        "value": "Exception encountered while Create SR API - @{body('Create_SR_API')}"
+                      },
+                      "runAfter": {
+                        "Create_SR_API": [
+                          "TIMEDOUT",
+                          "FAILED"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "actions": {}
+            },
+            "runAfter": {
+              "Log_Completed": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Trigger_LLM_Failed_1": {
+            "type": "Terminate",
+            "inputs": {
+              "runStatus": "Failed",
+              "runError": {
+                "code": "400",
+                "message": "Trigger LLM Failed"
+              }
+            },
+            "runAfter": {
+              "Set_ExceptionDetails-6": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Trigger_LLM_Failed_2": {
+            "type": "Terminate",
+            "inputs": {
+              "runStatus": "Failed",
+              "runError": {
+                "code": "400",
+                "message": "Trigger LLM Failed"
+              }
+            },
+            "runAfter": {
+              "Set_ExceptionDetails-8": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Trigger_LLM_Failed_3": {
+            "type": "Terminate",
+            "inputs": {
+              "runStatus": "Failed",
+              "runError": {
+                "code": "400",
+                "message": "Trigger LLM Failed"
+              }
+            },
+            "runAfter": {
+              "Set_ExceptionDetails-17": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Trigger_LLM_Failed_4": {
+            "type": "Terminate",
+            "inputs": {
+              "runStatus": "Failed",
+              "runError": {
+                "code": "400",
+                "message": "Trigger LLM Failed"
+              }
+            },
+            "runAfter": {
+              "Set_ExceptionDetails-19": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Trigger_LLM_for_Email_Classification": {
+            "type": "Workflow",
+            "inputs": {
+              "host": {
+                "workflow": {
+                  "id": "Trigger-LLM"
+                }
+              },
+              "body": {
+                "body": "@body('Trigger_Pre_Processor')",
+                "module": "Classification",
+                "usecase": "GRC",
+                "messageId": "@variables('uniqueId')"
+              },
+              "retryPolicy": {
+                "type": "fixed",
+                "count": 2,
+                "interval": "PT5S"
+              }
+            },
+            "runAfter": {
+              "Trigger_LLM_for_Rephrasing": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Trigger_LLM_for_Email_Summarization": {
+            "type": "Workflow",
+            "inputs": {
+              "host": {
+                "workflow": {
+                  "id": "Trigger-LLM"
+                }
+              },
+              "body": {
+                "body": "@body('Trigger_LLM_for_Rephrasing')",
+                "module": "Summarization",
+                "usecase": "GRC",
+                "messageId": "@variables('uniqueId')"
+              },
+              "retryPolicy": {
+                "type": "fixed",
+                "count": 2,
+                "interval": "PT5S"
+              }
+            },
+            "runAfter": {
+              "Parse_Classification": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Trigger_LLM_for_Extract_Booking_Ref_No": {
+            "type": "Workflow",
+            "inputs": {
+              "host": {
+                "workflow": {
+                  "id": "Trigger-LLM"
+                }
+              },
+              "body": {
+                "body": "@body('Parse_Response')?['result']",
+                "module": "BookingNumber",
+                "usecase": "GRC",
+                "messageId": "@variables('uniqueId')"
+              },
+              "retryPolicy": {
+                "type": "fixed",
+                "count": 2,
+                "interval": "PT5S"
+              }
+            },
+            "runAfter": {
+              "Log_Email_as_Preprocessed": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Trigger_LLM_for_Rephrasing": {
+            "type": "Workflow",
+            "inputs": {
+              "host": {
+                "workflow": {
+                  "id": "Trigger-LLM"
+                }
+              },
+              "body": {
+                "body": "@body('Parse_Response')?['result']",
+                "module": "Rephrase",
+                "usecase": "PCC",
+                "messageId": "@variables('uniqueId')"
+              },
+              "retryPolicy": {
+                "type": "fixed",
+                "count": 2,
+                "interval": "PT5S"
+              }
+            },
+            "runAfter": {
+              "Booking_Ref_Check": [
+                "SUCCEEDED"
+              ]
+            }
+          },
+          "Trigger_Pre_Processor": {
+            "type": "Http",
+            "inputs": {
+              "uri": "@{parameters('AppServiceURL')}/v2/html2text",
+              "method": "POST",
+              "body": {
+                "html": "@triggerBody()?['body']",
+                "subject": "@body('Email')?['subject']"
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runAfter": {
+              "Loop_Attachments": [
+                "SUCCEEDED"
+              ]
+            },
+            "runtimeConfiguration": {
+              "contentTransfer": {
+                "transferMode": "Chunked"
+              }
+            }
+          }
+        },
+        "runAfter": {
+          "Ignore_List_Check": [
+            "SUCCEEDED"
+          ]
+        }
+      },
+      "eml_content": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "eml_content",
+              "type": "string",
+              "value": "From: @{body('Email')?['from']}\nTo: @{body('Email')?['toRecipients']}\nSubject: @{body('Email')?['subject']}\nDate: @{formatDateTime(body('Email')?['receivedDateTime'],'ddd, dd MMM yyyy HH:mm:ss zzz')}\nContent-Type: text/html; charset=\"UTF-8\"\n\n@{body('Email')?['body']}"
+            }
+          ]
+        },
+        "runAfter": {
+          "Sender": [
+            "SUCCEEDED"
+          ]
+        }
+      },
+      "uniqueId": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "uniqueId",
+              "type": "string",
+              "value": "@guid()"
+            }
+          ]
+        },
+        "runAfter": {
+          "Email": [
+            "SUCCEEDED"
+          ]
+        }
+      }
+    },
+    "contentVersion": "1.0.0.0",
+    "outputs": {},
+    "triggers": {
+      "When_a_new_email_arrives_in_a_shared_mailbox_(V2)": {
+        "type": "ApiConnection",
+        "inputs": {
+          "host": {
+            "connection": {
+              "referenceName": "office365-2"
+            }
+          },
+          "method": "get",
+          "path": "/v2/SharedMailbox/Mail/OnNewEmail",
+          "queries": {
+            "mailboxAddress": "Dont trigger this workflow as its connected with PROD",
+            "importance": "Any",
+            "hasAttachments": false,
+            "includeAttachments": true,
+            "folderId": "Id::AAMkADAwZjZlNjUwLTc3YmItNDMzNi05ZmU2LWZiMTc5NGNkY2E0NAAuAAAAAABE3AHlTPWVQIH7CNB9pGzBAQC7_6swznsgS41xIDEd25W_AAAAbq-CAAA="
+          }
+        },
+        "recurrence": {
+          "frequency": "Second",
+          "interval": 10
+        },
+        "conditions": [],
+        "splitOn": "@triggerBody()?['value']",
+        "metadata": {
+          "Id::AAMkADAwZjZlNjUwLTc3YmItNDMzNi05ZmU2LWZiMTc5NGNkY2E0NAAuAAAAAABE3AHlTPWVQIH7CNB9pGzBAQC7_6swznsgS41xIDEd25W_AAAAbq-CAAA=": "Inbox",
+          "Id::AAMkADJmZjljZjViLTM5NjAtNDQ3ZS1hNDJkLTIyZTJlZTNhNDhjMwAuAAAAAADA4WdGkda5RrO2Wru9SuWfAQDIa4l278P3Q4guiRnKd81wAAAAAAEMAAA=": "Inbox",
+          "Id::AAMkADJmZjljZjViLTM5NjAtNDQ3ZS1hNDJkLTIyZTJlZTNhNDhjMwAuAAAAAADA4WdGkda5RrO2Wru9SuWfAQDIa4l278P3Q4guiRnKd81wAAAudm0rAAA=": "testing"
+        }
+      }
+    }
+  },
+  "kind": "Stateful"
+}

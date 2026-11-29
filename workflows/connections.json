@@ -1,0 +1,271 @@
+{
+  "managedApiConnections": {
+    "keyvault": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/keyvault"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/keyvault"
+      },
+      "connectionProperties": {
+        "authentication": {
+          "audience": "https://vault.azure.net",
+          "type": "ManagedServiceIdentity"
+        }
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/keyvault/085da6d2f248437ab968e7781296daba"
+    },
+    "office365-1": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-1"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/695f6846610c407e9b64d59c86d69624"
+    },
+    "office365-2": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-2"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/c7b2890c333c4acca95c23d09d4fda66"
+    },
+    "office365-4": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-4"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/2ecafe89a2814349ae215392a16c50a7"
+    },
+    "postgresql": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/postgresql"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/postgresql"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/postgresql/46953cf018b2427595bd59239d777ed4"
+    },
+    "office365": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/0756a8e854724480a4ef930fa3dc238f"
+    },
+    "office365-3": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-3"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/effbacf3d1e1495e8b0b292c0ed8fda4"
+    },
+    "conversionservice": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/conversionservice"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/conversionservice"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/conversionservice/22234c8911364f43a833dee3c378cde0"
+    },
+    "office365-5": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-5"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/946b429be1534b73b95550159430e042"
+    },
+    "office365-6": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-6"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/c9db44ae4bff4e3a95f0a94e74f5d539"
+    },
+    "office365-7": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-7"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/ed6efbad4640495d9cde106e28bc721b"
+    },
+    "office365-8": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-8"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/25d8d4239c184e9383db66775eb051f4"
+    },
+    "office365-9": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-9"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/1787eb31002f4333bfa63c9c7691b790"
+    },
+    "office365-10": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-11"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/b1010eecb92b4dd99106e029bfceca1d"
+    },
+    "office365-11": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-12"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/36d4bec206b64d6f9d3292f609dbb071"
+    },
+    "office365-12": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-13"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/19168fc0fc694b628ad5272013c9826a"
+    },
+    "office365-13": {
+      "api": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Web/locations/eastus2/managedApis/office365"
+      },
+      "connection": {
+        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-enterprise-email-automation/providers/Microsoft.Web/connections/office365-18"
+      },
+      "authentication": {
+        "type": "ManagedServiceIdentity"
+      },
+      "connectionRuntimeUrl": "https://363a622990148191.09.common.logic-eastus2.azure-apihub.net/apim/office365/1127794f046440fc85b0e82a8dc3cbf9"
+    }
+  },
+  "serviceProviderConnections": {
+    "sql": {
+      "displayName": "DB-Conn",
+      "parameterSetName": "connectionString",
+      "parameterValues": {
+        "connectionString": "@appsetting('sql_connectionString')"
+      },
+      "serviceProvider": {
+        "id": "/serviceProviders/sql"
+      }
+    },
+    "AzureBlob-1": {
+      "parameterValues": {
+        "connectionString": "@appsetting('AzureBlob_11_connectionString')"
+      },
+      "parameterSetName": "connectionString",
+      "serviceProvider": {
+        "id": "/serviceProviders/AzureBlob"
+      },
+      "displayName": "Azure-Blob"
+    },
+    "AzureBlob": {
+      "displayName": "azure-blob-storage-connection",
+      "parameterSetName": "connectionString",
+      "parameterValues": {
+        "connectionString": "@appsetting('AzureBlob_connectionString')"
+      },
+      "serviceProvider": {
+        "id": "/serviceProviders/AzureBlob"
+      }
+    },
+    "keyVault-1": {
+      "parameterValues": {
+        "VaultUri": "@appsetting('keyVault_11_VaultUri')",
+        "authProvider": {
+          "Type": "ManagedServiceIdentity"
+        }
+      },
+      "parameterSetName": "ManagedServiceIdentity",
+      "serviceProvider": {
+        "id": "/serviceProviders/keyVault"
+      },
+      "displayName": "Azure-Key-Vault"
+    },
+    "OpenAI": {
+      "displayName": "az-genai",
+      "parameterSetName": "KeyAndEndpointConnection",
+      "parameterValues": {
+        "openAIEndpoint": "@appsetting('openai_openAIEndpoint')",
+        "openAIKey": "@appsetting('openai_openAIKey')"
+      },
+      "serviceProvider": {
+        "id": "/serviceProviders/openai"
+      }
+    }
+  },
+  "agentConnections": {}
+}

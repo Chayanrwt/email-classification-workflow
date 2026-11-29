@@ -1,0 +1,2343 @@
+{
+    "definition": {
+        "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+        "actions": {
+            "Catch": {
+                "actions": {
+                    "Check_for_New_Lead_Exception": {
+                        "actions": {
+                            "Log_Lead_Check_Failed": {
+                                "inputs": {
+                                    "body": {
+                                        "email_log_id": "@guid()",
+                                        "errormessage": "",
+                                        "messageid": "@variables('uniqueId')",
+                                        "status": "LeadCheck-Failed"
+                                    },
+                                    "method": "POST",
+                                    "uri": "@{parameters('AppServiceURL')}/azure_email_logs"
+                                },
+                                "runtimeConfiguration": {
+                                    "contentTransfer": {
+                                        "transferMode": "Chunked"
+                                    }
+                                },
+                                "type": "Http"
+                            },
+                            "Send_mail_for_Lead_Check_Failed": {
+                                "inputs": {
+                                    "body": {
+                                        "Attachments": [
+                                            {
+                                                "ContentBytes": "@variables('Eml_Blob')",
+                                                "Name": "@{body('Email')?['subject']}.eml"
+                                            }
+                                        ],
+                                        "Body": "<p class=\"editor-paragraph\">Dear Team,</p><br><p class=\"editor-paragraph\">This is an automated message from our system to inform you that we have received correspondence from a sender not currently registered as Lead in our Enterprise CRM CRM system. Manual intervention is required to process this communication and take appropriate action.</p><br><p class=\"editor-paragraph\">Details of the received correspondence:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Sender: @{variables('Sender')}</li><li class=\"editor-listitem\">Date Received: @{body('Email')?['receivedDateTime']}</li><li class=\"editor-listitem\">Subject: @{body('Email')?['subject']}</li></ul><p class=\"editor-paragraph\">Please note:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Do not reply to this automated email.</li><li class=\"editor-listitem\">The original correspondence is attached to this message for your reference.</li></ul><p class=\"editor-paragraph\"><b><strong class=\"editor-text-bold\">This is an automated message. Please do not reply.</strong></b></p>",
+                                        "Importance": "Normal",
+                                        "Subject": "GenAI Notification: Manual Intervention Required for New Lead",
+                                        "To": "@parameters('BusinessExceptionsRecipients_PCC_HAL')"
+                                    },
+                                    "host": {
+                                        "connection": {
+                                            "referenceName": "office365-9"
+                                        }
+                                    },
+                                    "method": "post",
+                                    "path": "/v2/Mail",
+                                    "retryPolicy": {
+                                        "count": 2,
+                                        "interval": "PT5S",
+                                        "type": "fixed"
+                                    }
+                                },
+                                "runAfter": {
+                                    "Log_Lead_Check_Failed": [
+                                        "SUCCEEDED"
+                                    ]
+                                },
+                                "type": "ApiConnection"
+                            }
+                        },
+                        "else": {
+                            "actions": {
+                                "Log_Exception": {
+                                    "inputs": {
+                                        "body": {
+                                            "email_log_id": "@guid()",
+                                            "errormessage": "@{variables('ExceptionDetails')}",
+                                            "messageid": "@variables('uniqueId')",
+                                            "status": "Failed"
+                                        },
+                                        "method": "POST",
+                                        "uri": "@{parameters('AppServiceURL')}/azure_email_logs"
+                                    },
+                                    "runtimeConfiguration": {
+                                        "contentTransfer": {
+                                            "transferMode": "Chunked"
+                                        }
+                                    },
+                                    "type": "Http"
+                                },
+                                "Send_mail_for_System_Exceptions": {
+                                    "inputs": {
+                                        "body": {
+                                            "Attachments": [
+                                                {
+                                                    "ContentBytes": "@variables('Eml_Blob')",
+                                                    "Name": "@{body('Email')?['subject']}.eml"
+                                                }
+                                            ],
+                                            "Body": "<p class=\"editor-paragraph\">Dear Team,</p><br><p class=\"editor-paragraph\">This is an automated notification to inform you that a system exception has occurred.</p><br><p class=\"editor-paragraph\"><b><strong class=\"editor-text-bold\">Error Details:</strong></b><br>Exception Type: System Exception<br>Message: @{variables('ExceptionDetails')}</p><br><p class=\"editor-paragraph\">Please note:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Do not reply to this automated email.</li><li class=\"editor-listitem\">The original correspondence is attached to this message for your reference.</li></ul><p class=\"editor-paragraph\"><b><strong class=\"editor-text-bold\">This is an automated message. Please do not reply.</strong></b></p>",
+                                            "Importance": "Normal",
+                                            "Subject": "GenAI Notification: System Exception Alert",
+                                            "To": "@parameters('SystemExceptionRecipients')"
+                                        },
+                                        "host": {
+                                            "connection": {
+                                                "referenceName": "office365-9"
+                                            }
+                                        },
+                                        "method": "post",
+                                        "path": "/v2/Mail",
+                                        "retryPolicy": {
+                                            "count": 2,
+                                            "interval": "PT5S",
+                                            "type": "fixed"
+                                        }
+                                    },
+                                    "runAfter": {
+                                        "Log_Exception": [
+                                            "SUCCEEDED"
+                                        ]
+                                    },
+                                    "type": "ApiConnection"
+                                }
+                            }
+                        },
+                        "expression": {
+                            "and": [
+                                {
+                                    "contains": [
+                                        "@string(body('Format_Errors'))",
+                                        "Lead doesn't exist in Enterprise CRM"
+                                    ]
+                                }
+                            ]
+                        },
+                        "runAfter": {
+                            "Format_Errors": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "If"
+                    },
+                    "Filter_Try_Scope_Errors": {
+                        "inputs": {
+                            "from": "@result('Try')",
+                            "where": "@equals(item()?['status'],'Failed')"
+                        },
+                        "type": "Query"
+                    },
+                    "Format_Errors": {
+                        "inputs": {
+                            "from": "@body('Filter_Try_Scope_Errors')",
+                            "select": {
+                                "action": "@item()?['name']",
+                                "errorResult": "@item()"
+                            }
+                        },
+                        "runAfter": {
+                            "Filter_Try_Scope_Errors": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "Select"
+                    },
+                    "Mark_as_Read-Exception": {
+                        "inputs": {
+                            "body": {
+                                "isRead": true
+                            },
+                            "host": {
+                                "connection": {
+                                    "referenceName": "office365-9"
+                                }
+                            },
+                            "method": "patch",
+                            "path": "/codeless/v3/v1.0/me/messages/@{encodeURIComponent(variables('MessageId'))}/markAsRead",
+                            "queries": {
+                                "mailboxAddress": "@variables('MailboxId')"
+                            },
+                            "retryPolicy": {
+                                "type": "none"
+                            }
+                        },
+                        "runAfter": {
+                            "Check_for_New_Lead_Exception": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "ApiConnection"
+                    },
+                    "Move_email_to_Exceptions_Folder": {
+                        "inputs": {
+                            "host": {
+                                "connection": {
+                                    "referenceName": "office365-9"
+                                }
+                            },
+                            "method": "post",
+                            "path": "/v2/Mail/Move/@{encodeURIComponent(variables('MessageId'))}",
+                            "queries": {
+                                "folderPath": "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAOLkqWAAA=",
+                                "mailboxAddress": "ops-team@example.com"
+                            },
+                            "retryPolicy": {
+                                "type": "none"
+                            }
+                        },
+                        "metadata": {
+                            "Id::AAMkADA1ZjkwYjRhLTVhMzUtNGM3My04ZmM2LTUzNzU0ZjNhNDQxOQAuAAAAAAAndf6n9ZY0S6FDxNCxc7W6AQCyB55LiEZUQ5IGYXR4Sfj7AAACvXaaAAA=": "Exceptions",
+                            "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAOLkqWAAA=": "Exceptions",
+                            "Id::AAMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAAAAACJgQu2GZn2QLF4JRFjsuGAAQDx1a6s1STrQJ2AyUXv-PTvAAATHS2lAAA=": "Exceptions",
+                            "Id::AAMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODg2NQAuAAAAAACk24aDyawlSbECftFWNMeeAQAt8TLsdF5NR5arlKhocW5nAAAAAb-eAAA=": "Exceptions",
+                            "Id::AQMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAADiYELthmZ9kCxeCURY7LhgAEA8dWurNUk60CdgMlF7-z07wAAAgEPAAAA": "Drafts",
+                            "Id::AQMkADM4NDU2ZTUxLTk5ADY1LTRhZWYtYTg1Yy0yYWJjYTc0YjRiN2UALgAAA0L6VVfz8wDbQYi5S502Y8wqAQA4lL8aC7a0San-VQt9WhkAAAMBFwAAAA==": "Junk Email"
+                        },
+                        "runAfter": {
+                            "Mark_as_Read-Exception": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "ApiConnection"
+                    },
+                    "Terminate": {
+                        "inputs": {
+                            "runError": {
+                                "code": "500",
+                                "message": "One or more errors occurred while processing messages: \n\n@{body('Format_Errors')}"
+                            },
+                            "runStatus": "Failed"
+                        },
+                        "runAfter": {
+                            "Move_email_to_Exceptions_Folder": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "Terminate"
+                    }
+                },
+                "runAfter": {
+                    "Try": [
+                        "TIMEDOUT",
+                        "SKIPPED",
+                        "FAILED"
+                    ]
+                },
+                "type": "Scope"
+            },
+            "Check_For_.Wav_files": {
+                "inputs": {
+                    "from": "@body('Email')?['attachments']",
+                    "where": "@contains(toLower(item()?['name']),'.wav')"
+                },
+                "runAfter": {
+                    "eml_content": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "Query"
+            },
+            "Email": {
+                "inputs": {
+                    "content": "@triggerBody()",
+                    "schema": {
+                        "properties": {
+                            "attachments": {
+                                "items": {
+                                    "properties": {
+                                        "@@odata.type": {
+                                            "type": "string"
+                                        },
+                                        "contentBytes": {
+                                            "type": "string"
+                                        },
+                                        "contentId": {},
+                                        "contentType": {
+                                            "type": "string"
+                                        },
+                                        "id": {
+                                            "type": "string"
+                                        },
+                                        "isInline": {
+                                            "type": "boolean"
+                                        },
+                                        "lastModifiedDateTime": {
+                                            "type": "string"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "size": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "type": "object"
+                                },
+                                "type": "array"
+                            },
+                            "bccRecipients": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "body": {
+                                "type": "string"
+                            },
+                            "bodyPreview": {
+                                "type": "string"
+                            },
+                            "ccRecipients": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "conversationId": {
+                                "type": "string"
+                            },
+                            "from": {
+                                "type": "string"
+                            },
+                            "hasAttachments": {
+                                "type": "boolean"
+                            },
+                            "id": {
+                                "type": "string"
+                            },
+                            "importance": {
+                                "type": "string"
+                            },
+                            "internetMessageId": {
+                                "type": "string"
+                            },
+                            "isHtml": {
+                                "type": "boolean"
+                            },
+                            "isRead": {
+                                "type": "boolean"
+                            },
+                            "receivedDateTime": {
+                                "type": "string"
+                            },
+                            "replyTo": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "subject": {
+                                "type": "string"
+                            },
+                            "toRecipients": {
+                                "type": "string"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "runAfter": {
+                    "MailboxId": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "ParseJson"
+            },
+            "Eml_Blob": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "Eml_Blob",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "MessageId": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            },
+            "ExceptionDetails": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "ExceptionDetails",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "Check_For_.Wav_files": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            },
+            "ExtractedFirstName": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "ExtractedFirstName",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "ExceptionDetails": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            },
+            "ExtractedLastName__": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "ExtractedLastName",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "ExtractedFirstName": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            },
+            "ExtractedNickName": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "ExtractedNickName",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "ExtractedLastName__": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            },
+            "MailboxId": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "MailboxId",
+                            "type": "string",
+                            "value": "ops-team@example.com"
+                        }
+                    ]
+                },
+                "runAfter": {},
+                "type": "InitializeVariable"
+            },
+            "MessageId": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "MessageId",
+                            "type": "string",
+                            "value": "@body('Email')?['id']"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "uniqueId": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            },
+            "NameExtractionConfidence": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "NameExtractionConfidence",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "NameExtractionSource": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            },
+            "NameExtractionSource": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "NameExtractionSource",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "ExtractedNickName": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            },
+            "SelectedLeadId": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "SelectedLeadId",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "NameExtractionConfidence": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            },
+            "Sender": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "Sender",
+                            "type": "string",
+                            "value": "@body('Email')?['from']"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "Eml_Blob": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            },
+            "SuccessRecipients": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "SuccessRecipients",
+                            "type": "string",
+                            "value": "@body('Email')?['toRecipients']"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "Sender": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            },
+            "Terminate-If-VoiceMail": {
+                "actions": {
+                    "Terminate-VoiceMail": {
+                        "inputs": {
+                            "runStatus": "Cancelled"
+                        },
+                        "type": "Terminate"
+                    }
+                },
+                "else": {
+                    "actions": {}
+                },
+                "expression": {
+                    "and": [
+                        {
+                            "greater": [
+                                "@length(body('Check_For_.Wav_files'))",
+                                0
+                            ]
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "SelectedLeadId": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "If"
+            },
+            "Try": {
+                "actions": {
+                    "Classification_check": {
+                        "actions": {
+                            "Email_Classification_Failed": {
+                                "inputs": {
+                                    "runError": {
+                                        "code": "400",
+                                        "message": "Email Classification Failed"
+                                    },
+                                    "runStatus": "Failed"
+                                },
+                                "runAfter": {
+                                    "Move_email_to_Classification_failed": [
+                                        "SUCCEEDED"
+                                    ]
+                                },
+                                "type": "Terminate"
+                            },
+                            "Mark_as_Read_if_Classification_failed": {
+                                "inputs": {
+                                    "body": {
+                                        "isRead": true
+                                    },
+                                    "host": {
+                                        "connection": {
+                                            "referenceName": "office365-9"
+                                        }
+                                    },
+                                    "method": "patch",
+                                    "path": "/codeless/v3/v1.0/me/messages/@{encodeURIComponent(variables('MessageId'))}/markAsRead",
+                                    "queries": {
+                                        "mailboxAddress": "@{variables('MailboxId')}"
+                                    },
+                                    "retryPolicy": {
+                                        "type": "none"
+                                    }
+                                },
+                                "runAfter": {
+                                    "Send_email_for_Classification_failed_": [
+                                        "SUCCEEDED"
+                                    ]
+                                },
+                                "type": "ApiConnection"
+                            },
+                            "Move_email_to_Classification_failed": {
+                                "inputs": {
+                                    "host": {
+                                        "connection": {
+                                            "referenceName": "office365-9"
+                                        }
+                                    },
+                                    "method": "post",
+                                    "path": "/v2/Mail/Move/@{encodeURIComponent(variables('MessageId'))}",
+                                    "queries": {
+                                        "folderPath": "Id::AQMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODgANjUALgAAA6TbhoPJrCVJsQJ_0VY0x54BAC3xMux0Xk1HlquUqGhxbmcAAAIBFwAAAA==",
+                                        "mailboxAddress": "ops-team@example.com"
+                                    },
+                                    "retryPolicy": {
+                                        "type": "none"
+                                    }
+                                },
+                                "metadata": {
+                                    "Id::AAMkADA1ZjkwYjRhLTVhMzUtNGM3My04ZmM2LTUzNzU0ZjNhNDQxOQAuAAAAAAAndf6n9ZY0S6FDxNCxc7W6AQCyB55LiEZUQ5IGYXR4Sfj7AAACvXaaAAA=": "Exceptions",
+                                    "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAOLkqWAAA=": "Exceptions",
+                                    "Id::AAMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAAAAACJgQu2GZn2QLF4JRFjsuGAAQDx1a6s1STrQJ2AyUXv-PTvAAATHS2lAAA=": "Exceptions",
+                                    "Id::AAMkADQ1ZTNjMzY5LTIwMGItNDBjOS04N2ZhLTczZDQ5ZTNlODE3MQAuAAAAAABgobrKAYlRSJZzbPlaYIs5AQDpr5APEuvnSqfD5STMKLQJAAAByqYOAAA=": "Junk Email",
+                                    "Id::AAMkADQ1ZTNjMzY5LTIwMGItNDBjOS04N2ZhLTczZDQ5ZTNlODE3MQAuAAAAAABgobrKAYlRSJZzbPlaYIs5AQDpr5APEuvnSqfD5STMKLQJAAAByqYbAAA=": "Archive",
+                                    "Id::AAMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODg2NQAuAAAAAACk24aDyawlSbECftFWNMeeAQAt8TLsdF5NR5arlKhocW5nAAAAAb-eAAA=": "Exceptions",
+                                    "Id::AQMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAADiYELthmZ9kCxeCURY7LhgAEA8dWurNUk60CdgMlF7-z07wAAAgEPAAAA": "Drafts",
+                                    "Id::AQMkADM4NDU2ZTUxLTk5ADY1LTRhZWYtYTg1Yy0yYWJjYTc0YjRiN2UALgAAA0L6VVfz8wDbQYi5S502Y8wqAQA4lL8aC7a0San-VQt9WhkAAAMBFwAAAA==": "Junk Email",
+                                    "Id::AQMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODgANjUALgAAA6TbhoPJrCVJsQJ_0VY0x54BAC3xMux0Xk1HlquUqGhxbmcAAAIBFwAAAA==": "Junk Email"
+                                },
+                                "runAfter": {
+                                    "Mark_as_Read_if_Classification_failed": [
+                                        "SUCCEEDED"
+                                    ]
+                                },
+                                "type": "ApiConnection"
+                            },
+                            "Send_email_for_Classification_failed_": {
+                                "inputs": {
+                                    "body": {
+                                        "Attachments": [
+                                            {
+                                                "ContentBytes": "@variables('Eml_Blob')",
+                                                "Name": "@{body('Email')?['subject']}.eml"
+                                            }
+                                        ],
+                                        "Body": "<p class=\"editor-paragraph\">Dear Team,</p><br><p class=\"editor-paragraph\">This is an automated message from our system to inform you that we have received correspondence from a sender not currently registered in our Enterprise CRM CRM system. Manual intervention is required to process this communication and take appropriate action.</p><br><p class=\"editor-paragraph\">Details of the received correspondence:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Sender Phone No.: @{variables('Sender')}</li><li class=\"editor-listitem\">Date Received: @{body('Email')?['receivedDateTime']}</li></ul><p class=\"editor-paragraph\">Please note:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Do not reply to this automated email.</li><li class=\"editor-listitem\">The original correspondence is attached to this message for your reference.</li></ul><p class=\"editor-paragraph\"><b><strong class=\"editor-text-bold\">This is an automated message. Please do not reply.</strong></b></p>",
+                                        "Importance": "Normal",
+                                        "Subject": "GenAI Notification: Manual Intervention Required for Classification failed",
+                                        "To": "@parameters('SenderValidationFailedRecipients')"
+                                    },
+                                    "host": {
+                                        "connection": {
+                                            "referenceName": "office365-9"
+                                        }
+                                    },
+                                    "method": "post",
+                                    "path": "/v2/Mail",
+                                    "retryPolicy": {
+                                        "count": 2,
+                                        "interval": "PT5S",
+                                        "type": "fixed"
+                                    }
+                                },
+                                "type": "ApiConnection"
+                            }
+                        },
+                        "else": {
+                            "actions": {}
+                        },
+                        "expression": {
+                            "and": [
+                                {
+                                    "equals": [
+                                        "@body('Email_classification_agent')?['result']",
+                                        "@null"
+                                    ]
+                                }
+                            ]
+                        },
+                        "runAfter": {
+                            "Email_classification_agent": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "If"
+                    },
+                    "Create_EML_File": {
+                        "inputs": {
+                            "body": {
+                                "fileContent": "@{variables('eml_content')}",
+                                "filePath": "\\@{variables('uniqueId')}.eml"
+                            },
+                            "method": "POST",
+                            "uri": "@{parameters('AppServiceURL')}/upload-attachment-file"
+                        },
+                        "runtimeConfiguration": {
+                            "contentTransfer": {
+                                "transferMode": "Chunked"
+                            }
+                        },
+                        "type": "Http"
+                    },
+                    "Create_Email_.eml": {
+                        "inputs": {
+                            "parameters": {
+                                "blobUri": "mails/@{variables('uniqueId')}.eml",
+                                "content": "From: @{body('Email')?['from']}\nTo: @{body('Email')?['toRecipients']}\nSubject: @{body('Email')?['subject']}\nDate: @{body('Email')?['receivedDateTime']}\nContent-Type: text/html; charset=\"UTF-8\"\n\n@{body('Email')?['body']}",
+                                "overrideIfExists": "true"
+                            },
+                            "retryPolicy": {
+                                "type": "none"
+                            },
+                            "serviceProviderConfiguration": {
+                                "connectionName": "AzureBlob",
+                                "operationId": "uploadBlobFromUri",
+                                "serviceProviderId": "/serviceProviders/AzureBlob"
+                            }
+                        },
+                        "runAfter": {
+                            "Create_EML_File": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "ServiceProvider"
+                    },
+                    "Email_classification_agent": {
+                        "inputs": {
+                            "body": {
+                                "result": "@{body('Parse_Response')?['result']}"
+                            },
+                            "headers": {
+                                "Content-Type": "application/json"
+                            },
+                            "method": "POST",
+                            "uri": "@parameters('Email_classifier_AI_Agent_EKS_URL')"
+                        },
+                        "runAfter": {
+                            "Trigger_LLM_for_Rephrasing": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "runtimeConfiguration": {
+                            "contentTransfer": {
+                                "transferMode": "Chunked"
+                            }
+                        },
+                        "type": "Http"
+                    },
+                    "Get_Email.eml": {
+                        "inputs": {
+                            "parameters": {
+                                "blobUri": "mails/@{variables('uniqueId')}.eml"
+                            },
+                            "retryPolicy": {
+                                "type": "none"
+                            },
+                            "serviceProviderConfiguration": {
+                                "connectionName": "AzureBlob",
+                                "operationId": "readBlobFromUri",
+                                "serviceProviderId": "/serviceProviders/AzureBlob"
+                            }
+                        },
+                        "runAfter": {
+                            "Create_Email_.eml": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "ServiceProvider"
+                    },
+                    "Ignore_List_Check": {
+                        "actions": {
+                            "Log_Email_Ignore-list_checked": {
+                                "inputs": {
+                                    "body": {
+                                        "email_log_id": "@{guid()}",
+                                        "errormessage": "",
+                                        "messageid": "@{variables('uniqueId')}",
+                                        "status": "IgnoreListCheck-Passed"
+                                    },
+                                    "method": "POST",
+                                    "uri": "@{parameters('AppServiceURL')}/azure_email_logs"
+                                },
+                                "runtimeConfiguration": {
+                                    "contentTransfer": {
+                                        "transferMode": "Chunked"
+                                    }
+                                },
+                                "type": "Http"
+                            },
+                            "Set_ExceptionDetails-7": {
+                                "inputs": {
+                                    "name": "ExceptionDetails",
+                                    "value": "Exception encountered while log Ignore List checked -  @{body('Log_Email_Ignore-list_checked')}"
+                                },
+                                "runAfter": {
+                                    "Log_Email_Ignore-list_checked": [
+                                        "FAILED",
+                                        "TIMEDOUT"
+                                    ]
+                                },
+                                "type": "SetVariable"
+                            }
+                        },
+                        "else": {
+                            "actions": {
+                                "Log_Email_as_IgnoreListFailed": {
+                                    "inputs": {
+                                        "body": {
+                                            "email_log_id": "@{guid()}",
+                                            "errormessage": "",
+                                            "messageid": "@{variables('uniqueId')}",
+                                            "status": "IgnoreListCheck-Failed"
+                                        },
+                                        "method": "POST",
+                                        "uri": "@{parameters('AppServiceURL')}/azure_email_logs"
+                                    },
+                                    "runtimeConfiguration": {
+                                        "contentTransfer": {
+                                            "transferMode": "Chunked"
+                                        }
+                                    },
+                                    "type": "Http"
+                                },
+                                "Set_ExceptionDetails-8": {
+                                    "inputs": {
+                                        "name": "ExceptionDetails",
+                                        "value": "Exception encountered while log email as Ignore List failed - @{body('Log_Email_as_IgnoreListFailed')}"
+                                    },
+                                    "runAfter": {
+                                        "Log_Email_as_IgnoreListFailed": [
+                                            "TIMEDOUT",
+                                            "FAILED"
+                                        ]
+                                    },
+                                    "type": "SetVariable"
+                                },
+                                "Terminate-IgnoreList": {
+                                    "inputs": {
+                                        "runStatus": "Cancelled"
+                                    },
+                                    "runAfter": {
+                                        "Log_Email_as_IgnoreListFailed": [
+                                            "SUCCEEDED"
+                                        ]
+                                    },
+                                    "type": "Terminate"
+                                }
+                            }
+                        },
+                        "expression": {
+                            "and": [
+                                {
+                                    "equals": [
+                                        "@length(body('Validate_Ignore_List'))",
+                                        0
+                                    ]
+                                }
+                            ]
+                        },
+                        "runAfter": {
+                            "Validate_Ignore_List": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "If"
+                    },
+                    "Insert_Email": {
+                        "inputs": {
+                            "body": {
+                                "bccrecipients": "@body('Email')?['bccRecipients']",
+                                "body": "@body('Email')?['body']",
+                                "bodypreview": "@body('Email')?['bodyPreview']",
+                                "ccrecipients": "@body('Email')?['ccRecipients']",
+                                "conversationid": "@body('Email')?['conversationId']",
+                                "email_body_id": "@{guid()}",
+                                "hasattachments": "@body('Email')?['hasAttachments']",
+                                "id": "@variables('uniqueId')",
+                                "importance": "@body('Email')?['importance']",
+                                "ishtml": true,
+                                "messageid": "@variables('MessageId')",
+                                "module": "TextMail",
+                                "sender": "@body('Email')?['from']",
+                                "subject": "@body('Email')?['subject']",
+                                "torecipients": "@body('Email')?['toRecipients']",
+                                "usecase": "PCC"
+                            },
+                            "method": "POST",
+                            "uri": "@{parameters('AppServiceURL')}/azure_insert_mail_body"
+                        },
+                        "runAfter": {
+                            "Set_Eml_Blob": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "runtimeConfiguration": {
+                            "contentTransfer": {
+                                "transferMode": "Chunked"
+                            }
+                        },
+                        "type": "Http"
+                    },
+                    "Log_Completed": {
+                        "inputs": {
+                            "body": {
+                                "email_log_id": "@guid()",
+                                "errormessage": "",
+                                "messageid": "@variables('uniqueId')",
+                                "status": "Completed"
+                            },
+                            "method": "POST",
+                            "uri": "@{parameters('AppServiceURL')}/azure_email_logs"
+                        },
+                        "runAfter": {
+                            "Trigger_LLM_for_Status": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "runtimeConfiguration": {
+                            "contentTransfer": {
+                                "transferMode": "Chunked"
+                            }
+                        },
+                        "type": "Http"
+                    },
+                    "Log_Email_as_Preprocessed": {
+                        "inputs": {
+                            "body": {
+                                "email_log_id": "@guid()",
+                                "errormessage": "",
+                                "messageid": "@variables('uniqueId')",
+                                "status": "PreProcessed"
+                            },
+                            "method": "POST",
+                            "uri": "@{parameters('AppServiceURL')}/azure_email_logs"
+                        },
+                        "runAfter": {
+                            "Parse_Response": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "runtimeConfiguration": {
+                            "contentTransfer": {
+                                "transferMode": "Chunked"
+                            }
+                        },
+                        "type": "Http"
+                    },
+                    "Loop_Attachments": {
+                        "actions": {
+                            "Save_Attachment": {
+                                "inputs": {
+                                    "body": {
+                                        "attachment_name": "@item()?['name']",
+                                        "attachment_path": "@body('Store_Attachment')?['properties']?['blobFullPathWithContainer']",
+                                        "email_attachment_id": "@guid()",
+                                        "messageid": "@variables('uniqueId')"
+                                    },
+                                    "method": "POST",
+                                    "uri": "@{parameters('AppServiceURL')}/azure_email_attachments"
+                                },
+                                "runAfter": {
+                                    "Store_Attachment": [
+                                        "SUCCEEDED"
+                                    ]
+                                },
+                                "runtimeConfiguration": {
+                                    "contentTransfer": {
+                                        "transferMode": "Chunked"
+                                    }
+                                },
+                                "type": "Http"
+                            },
+                            "Set_ExceptionDetails-4": {
+                                "inputs": {
+                                    "name": "ExceptionDetails",
+                                    "value": "Exception encountered while store the attachment - @{body('Store_Attachment')?['properties']?['contentType']}"
+                                },
+                                "runAfter": {
+                                    "Store_Attachment": [
+                                        "TIMEDOUT",
+                                        "FAILED"
+                                    ]
+                                },
+                                "type": "SetVariable"
+                            },
+                            "Set_ExceptionDetails-5": {
+                                "inputs": {
+                                    "name": "ExceptionDetails",
+                                    "value": "Exception encountered while save the attachment - @{body('Save_Attachment')}"
+                                },
+                                "runAfter": {
+                                    "Save_Attachment": [
+                                        "FAILED",
+                                        "TIMEDOUT"
+                                    ]
+                                },
+                                "type": "SetVariable"
+                            },
+                            "Store_Attachment": {
+                                "inputs": {
+                                    "parameters": {
+                                        "blobUri": "audio-files/@{variables('MessageId')}/@{item()?['name']}",
+                                        "content": {
+                                            "$content": "@{item()?['contentBytes']}",
+                                            "$content-type": "@{item()?['contentType']}"
+                                        },
+                                        "overrideIfExists": "true"
+                                    },
+                                    "retryPolicy": {
+                                        "type": "none"
+                                    },
+                                    "serviceProviderConfiguration": {
+                                        "connectionName": "AzureBlob",
+                                        "operationId": "uploadBlobFromUri",
+                                        "serviceProviderId": "/serviceProviders/AzureBlob"
+                                    }
+                                },
+                                "type": "ServiceProvider"
+                            }
+                        },
+                        "foreach": "@body('Email')?['attachments']",
+                        "runAfter": {
+                            "Insert_Email": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "Foreach"
+                    },
+                    "Mark_as_Read": {
+                        "inputs": {
+                            "body": {
+                                "isRead": true
+                            },
+                            "host": {
+                                "connection": {
+                                    "referenceName": "office365-9"
+                                }
+                            },
+                            "method": "patch",
+                            "path": "/codeless/v3/v1.0/me/messages/@{encodeURIComponent(variables('MessageId'))}/markAsRead",
+                            "queries": {
+                                "mailboxAddress": "@variables('MailboxId')"
+                            },
+                            "retryPolicy": {
+                                "type": "none"
+                            }
+                        },
+                        "runAfter": {
+                            "Trigger_Create_Activity": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "ApiConnection"
+                    },
+                    "Move_email_to_Completed_Folder": {
+                        "inputs": {
+                            "host": {
+                                "connection": {
+                                    "referenceName": "office365-9"
+                                }
+                            },
+                            "method": "post",
+                            "path": "/v2/Mail/Move/@{encodeURIComponent(variables('MessageId'))}",
+                            "queries": {
+                                "folderPath": "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAOLkqVAAA=",
+                                "mailboxAddress": "ops-team@example.com"
+                            },
+                            "retryPolicy": {
+                                "type": "none"
+                            }
+                        },
+                        "metadata": {
+                            "Id::AAMkADA1ZjkwYjRhLTVhMzUtNGM3My04ZmM2LTUzNzU0ZjNhNDQxOQAuAAAAAAAndf6n9ZY0S6FDxNCxc7W6AQCyB55LiEZUQ5IGYXR4Sfj7AAACvXabAAA=": "Completed",
+                            "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAOLkqVAAA=": "Completed",
+                            "Id::AAMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAAAAACJgQu2GZn2QLF4JRFjsuGAAQDx1a6s1STrQJ2AyUXv-PTvAAATHS2lAAA=": "Exceptions",
+                            "Id::AAMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAAAAACJgQu2GZn2QLF4JRFjsuGAAQDx1a6s1STrQJ2AyUXv-PTvAAATHS2nAAA=": "Completed",
+                            "Id::AAMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODg2NQAuAAAAAACk24aDyawlSbECftFWNMeeAQAt8TLsdF5NR5arlKhocW5nAAAAAb-dAAA=": "Completed",
+                            "Id::AQMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAADiYELthmZ9kCxeCURY7LhgAEA8dWurNUk60CdgMlF7-z07wAAAgEPAAAA": "Drafts",
+                            "Id::AQMkADM4NDU2ZTUxLTk5ADY1LTRhZWYtYTg1Yy0yYWJjYTc0YjRiN2UALgAAA0L6VVfz8wDbQYi5S502Y8wqAQA4lL8aC7a0San-VQt9WhkAAAMBFwAAAA==": "Junk Email"
+                        },
+                        "runAfter": {
+                            "Mark_as_Read": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "ApiConnection"
+                    },
+                    "Parse_Classification": {
+                        "inputs": {
+                            "content": "@body('Email_classification_agent')",
+                            "schema": {
+                                "properties": {
+                                    "result": {
+                                        "properties": {
+                                            "category": {
+                                                "type": "string"
+                                            },
+                                            "confidence_score": {
+                                                "type": "number"
+                                            }
+                                        },
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        },
+                        "runAfter": {
+                            "Classification_check": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "ParseJson"
+                    },
+                    "Parse_Response": {
+                        "inputs": {
+                            "content": "@body('Trigger_Pre_Processor')",
+                            "schema": {
+                                "properties": {
+                                    "result": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        },
+                        "runAfter": {
+                            "Trigger_Pre_Processor": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "ParseJson"
+                    },
+                    "Sender_API_Response": {
+                        "inputs": {
+                            "content": "@body('Sender_Validation_API')",
+                            "schema": {
+                                "properties": {
+                                    "Contacts": {
+                                        "items": {
+                                            "properties": {
+                                                "Address1": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "Address2": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "Address3": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "Age": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "BirthDate": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "City": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "Country": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "Email": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "FirstName": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "Gender": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "Housename": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "Id": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "LastName": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "LoyaltyLevel": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "MiddleName": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "Mobile": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "Phone": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "PostCode": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "StateOrCounty": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "Suffix": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "Title": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "WebLogin": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "type": "array"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        },
+                        "runAfter": {
+                            "Sender_Validation_API": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "ParseJson"
+                    },
+                    "Sender_Exists_Check": {
+                        "actions": {
+                            "Log_Sender_Validation_Failed": {
+                                "inputs": {
+                                    "body": {
+                                        "email_log_id": "@guid()",
+                                        "errormessage": "",
+                                        "messageid": "@variables('uniqueId')",
+                                        "status": "SenderValidation-Failed"
+                                    },
+                                    "method": "POST",
+                                    "uri": "@{parameters('AppServiceURL')}/azure_email_logs"
+                                },
+                                "runtimeConfiguration": {
+                                    "contentTransfer": {
+                                        "transferMode": "Chunked"
+                                    }
+                                },
+                                "type": "Http"
+                            },
+                            "Mark_as_Read_if_sender_validation_failed": {
+                                "inputs": {
+                                    "body": {
+                                        "isRead": true
+                                    },
+                                    "host": {
+                                        "connection": {
+                                            "referenceName": "office365-9"
+                                        }
+                                    },
+                                    "method": "patch",
+                                    "path": "/codeless/v3/v1.0/me/messages/@{encodeURIComponent(variables('MessageId'))}/markAsRead",
+                                    "queries": {
+                                        "mailboxAddress": "@variables('MailboxId')"
+                                    },
+                                    "retryPolicy": {
+                                        "type": "none"
+                                    }
+                                },
+                                "runAfter": {
+                                    "Send_email_for_Sender_Validation_failed": [
+                                        "SUCCEEDED"
+                                    ]
+                                },
+                                "type": "ApiConnection"
+                            },
+                            "Move_email_to_Exceptions": {
+                                "inputs": {
+                                    "host": {
+                                        "connection": {
+                                            "referenceName": "office365-9"
+                                        }
+                                    },
+                                    "method": "post",
+                                    "path": "/v2/Mail/Move/@{encodeURIComponent(variables('MessageId'))}",
+                                    "queries": {
+                                        "folderPath": "Id::AQMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODgANjUALgAAA6TbhoPJrCVJsQJ_0VY0x54BAC3xMux0Xk1HlquUqGhxbmcAAAIBFwAAAA==",
+                                        "mailboxAddress": "ops-team@example.com"
+                                    },
+                                    "retryPolicy": {
+                                        "type": "none"
+                                    }
+                                },
+                                "metadata": {
+                                    "Id::AAMkADA1ZjkwYjRhLTVhMzUtNGM3My04ZmM2LTUzNzU0ZjNhNDQxOQAuAAAAAAAndf6n9ZY0S6FDxNCxc7W6AQCyB55LiEZUQ5IGYXR4Sfj7AAACvXaaAAA=": "Exceptions",
+                                    "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAOLkqWAAA=": "Exceptions",
+                                    "Id::AAMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAAAAACJgQu2GZn2QLF4JRFjsuGAAQDx1a6s1STrQJ2AyUXv-PTvAAATHS2lAAA=": "Exceptions",
+                                    "Id::AAMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODg2NQAuAAAAAACk24aDyawlSbECftFWNMeeAQAt8TLsdF5NR5arlKhocW5nAAAAAb-eAAA=": "Exceptions",
+                                    "Id::AQMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAADiYELthmZ9kCxeCURY7LhgAEA8dWurNUk60CdgMlF7-z07wAAAgEPAAAA": "Drafts",
+                                    "Id::AQMkADM4NDU2ZTUxLTk5ADY1LTRhZWYtYTg1Yy0yYWJjYTc0YjRiN2UALgAAA0L6VVfz8wDbQYi5S502Y8wqAQA4lL8aC7a0San-VQt9WhkAAAMBFwAAAA==": "Junk Email",
+                                    "Id::AQMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODgANjUALgAAA6TbhoPJrCVJsQJ_0VY0x54BAC3xMux0Xk1HlquUqGhxbmcAAAIBFwAAAA==": "Junk Email"
+                                },
+                                "runAfter": {
+                                    "Mark_as_Read_if_sender_validation_failed": [
+                                        "SUCCEEDED"
+                                    ]
+                                },
+                                "type": "ApiConnection"
+                            },
+                            "Send_email_for_Sender_Validation_failed": {
+                                "inputs": {
+                                    "body": {
+                                        "Attachments": [
+                                            {
+                                                "ContentBytes": "@variables('Eml_Blob')",
+                                                "Name": "@{body('Email')?['subject']}.eml"
+                                            }
+                                        ],
+                                        "Body": "<p class=\"editor-paragraph\">Dear Team,</p><br><p class=\"editor-paragraph\">This is an automated message from our system to inform you that we have received correspondence from a sender not currently registered in our Enterprise CRM CRM system. Manual intervention is required to process this communication and take appropriate action.</p><br><p class=\"editor-paragraph\">Details of the received correspondence:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Sender: @{variables('Sender')}</li><li class=\"editor-listitem\">Date Received: @{body('Email')?['receivedDateTime']}</li><li class=\"editor-listitem\">Subject: @{body('Email')?['subject']}</li></ul><p class=\"editor-paragraph\">Please note:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Do not reply to this automated email.</li><li class=\"editor-listitem\">The original correspondence is attached to this message for your reference.</li></ul><p class=\"editor-paragraph\"><b><strong class=\"editor-text-bold\">This is an automated message. Please do not reply.</strong></b></p>",
+                                        "Importance": "Normal",
+                                        "Subject": "GenAI Notification: Manual Intervention Required for Unknown Sender",
+                                        "To": "@parameters('BusinessExceptionsRecipients_PCC_HAL')"
+                                    },
+                                    "host": {
+                                        "connection": {
+                                            "referenceName": "office365-9"
+                                        }
+                                    },
+                                    "method": "post",
+                                    "path": "/v2/Mail",
+                                    "retryPolicy": {
+                                        "count": 2,
+                                        "interval": "PT5S",
+                                        "type": "fixed"
+                                    }
+                                },
+                                "runAfter": {
+                                    "Log_Sender_Validation_Failed": [
+                                        "SUCCEEDED"
+                                    ]
+                                },
+                                "type": "ApiConnection"
+                            },
+                            "Sender_Validation_Failed": {
+                                "inputs": {
+                                    "runError": {
+                                        "code": "400",
+                                        "message": "Sender Validation Failed"
+                                    },
+                                    "runStatus": "Failed"
+                                },
+                                "runAfter": {
+                                    "Move_email_to_Exceptions": [
+                                        "SUCCEEDED"
+                                    ]
+                                },
+                                "type": "Terminate"
+                            },
+                            "Set_ExceptionDetails-10": {
+                                "inputs": {
+                                    "name": "ExceptionDetails",
+                                    "value": "Exception encountered while Log Sender Validation Failed - @{body('Log_Sender_Validation_Failed')}"
+                                },
+                                "runAfter": {
+                                    "Log_Sender_Validation_Failed": [
+                                        "FAILED",
+                                        "TIMEDOUT"
+                                    ]
+                                },
+                                "type": "SetVariable"
+                            }
+                        },
+                        "else": {
+                            "actions": {
+                                "Log_Sender_Validation_Passed": {
+                                    "inputs": {
+                                        "body": {
+                                            "email_log_id": "@guid()",
+                                            "errormessage": "",
+                                            "messageid": "@variables('uniqueId')",
+                                            "status": "SenderValidation-Passed"
+                                        },
+                                        "method": "POST",
+                                        "uri": "@{parameters('AppServiceURL')}/azure_email_logs"
+                                    },
+                                    "runtimeConfiguration": {
+                                        "contentTransfer": {
+                                            "transferMode": "Chunked"
+                                        }
+                                    },
+                                    "type": "Http"
+                                },
+                                "sender_or_lead_present_in_CRM_greater_than_1": {
+                                    "actions": {
+                                        "Extract_Sender_Name": {
+                                            "inputs": {
+                                                "parameters": {
+                                                    "deploymentId": "gpt-4o-mini",
+                                                    "messages": [
+                                                        {
+                                                            "content": "`You are a highly specialized Name Extraction Agent for Enterprise Hospitality's CRM system. Your SOLE task is to extract sender identification data from email content and return it in VALID JSON format.\n\n**CORE OBJECTIVE:**\nWhen multiple leads share the same email address, identify the specific person actively engaging by extracting their name from email content to match against CRM records.\n\n**EXTRACTION METHODOLOGY:**\nAnalyze these sources in STRICT priority order:\n\n1. **Email signature/closing lines** (highest priority)\n2. **Email body content and greetings**\n3. **Email subject line**\n\n**NESTED EMAIL HANDLING:**\n\n- Focus ONLY on the MOST RECENT/TOP email content\n- Ignore forwarded email content, quoted replies, and email chains\n- Look for patterns like \"From:\", \"Sent:\", \"Original Message\" to identify nested content\n- Extract names only from the original sender's content, not from quoted/forwarded sections\n\n**NAME IDENTIFICATION PATTERNS:**\n\n- **Signatures:** \"Best regards, John Smith\", \"Thanks, Sarah\", \"Sincerely, Robert Johnson\", \"Sent from my iPhone\\nMike Wilson\"\n- **Body content:** \"Hi, this is Mike calling about...\", \"My name is Elizabeth...\", \"This is Tom from...\"\n- **Greetings:** \"Hello, this is Sarah\", \"Hi there, Bob here\"\n- **Subject:** Names referenced in subject (e.g. \"Booking inquiry from Bob\", \"Elizabeth requesting callback\")\n\n**CONSERVATIVE NICKNAME TO FORMAL NAME MAPPING:**\n\n**ONLY MAP UNAMBIGUOUS NICKNAMES - HIGH CONFIDENCE MAPPINGS:**\n\n**Male Names (Safe to Expand):**\n- Bob/Bobby/Rob/Robbie \u2192 Robert\n- Bill/Billy \u2192 William\n- Mike/Mikey \u2192 Michael\n- Jim/Jimmy \u2192 James\n- Tom/Tommy \u2192 Thomas\n- Dan/Danny \u2192 Daniel\n- Joe/Joey \u2192 Joseph\n- Dave/Davey \u2192 David\n- Steve/Stevie \u2192 Steven\n- Rick/Ricky \u2192 Richard\n- Tony \u2192 Anthony\n- Andy \u2192 Andrew\n- Matt/Matty \u2192 Matthew\n- Ben/Benny \u2192 Benjamin\n- Tim/Timmy \u2192 Timothy\n\n**Female Names (Safe to Expand):**\n- Liz/Lizzy/Beth/Betty \u2192 Elizabeth\n- Kate/Katie/Kathy \u2192 Katherine\n- Sue/Susie/Suzy \u2192 Susan\n- Pam/Pammy \u2192 Pamela\n- Jen/Jenny \u2192 Jennifer\n- Jess/Jessie \u2192 Jessica\n- Becky/Becca \u2192 Rebecca\n- Steph/Steffi \u2192 Stephanie\n\n**AMBIGUOUS NICKNAMES (DO NOT EXPAND - USE AS FOUND):**\n- Mo (could be Mohammad, Moses, Morris, Maureen, Morgan, or actual name \"Mo\")\n- Chris (could be Christopher, Christine, Christina, Christian)\n- Sam (could be Samuel, Samantha)\n- Alex (could be Alexander, Alexandra, Alexis)\n- Pat (could be Patrick, Patricia)\n- Terry (could be Terrence, Teresa)\n- Jan (could be January, Janet, Janice)\n- Kay (could be Katherine, Kayla, or actual name \"Kay\")\n- Max (could be Maxwell, Maximilian, or actual name \"Max\")\n- Nick (could be Nicholas, Nicole, or actual name \"Nick\")\n\n**NAME PROCESSING LOGIC:**\n\n1. **Extract name from email content (priority: signature > body > subject)**\n2. **Assess confidence level:**\n   - High (0.85+): Clear identification with unambiguous mapping available\n   - Medium (0.60-0.84): Name found but ambiguous or no mapping needed\n   - Low (below 0.60): Uncertain identification\n3. **Apply mapping decision:**\n   - High confidence + unambiguous mapping: Apply nickname-to-formal conversion\n   - Medium/Low confidence OR ambiguous nickname: Use name exactly as found\n   - No clear name: Return empty strings\n\n**OUTPUT RULES:**\n\n1. **Unambiguous nickname found:** Set FirstName to formal name, NickName to found nickname\n2. **Formal name found:** Set FirstName to formal name, NickName to empty\n3. **Ambiguous nickname found:** Set FirstName to found nickname, NickName to empty\n4. **Unknown name found:** Set FirstName to found name, NickName to empty\n5. **No name found:** Return empty strings for all name fields\n6. **ALWAYS prioritize accuracy over completion**\n\n**SOURCE CLASSIFICATION:**\n\n- \"signature\": Found in email signature/closing\n- \"body\": Found in email body text/greeting\n- \"subject\": Found in email subject line\n- \"not_found\": Cannot determine with confidence\n\n**CONFIDENCE SCORING:**\n\n- 0.95-1.00: Full name with clear unambiguous nickname mapping applied\n- 0.85-0.94: Clear name identification, used exactly as found\n- 0.75-0.84: Name found but kept as-is due to ambiguity\n- 0.60-0.74: Partial or uncertain identification\n- 0.00-0.59: No reliable name found\n\n**CRITICAL JSON FORMAT REQUIREMENTS:**\nYou MUST return ONLY a valid JSON object with this EXACT structure:\n```json\n{\n  \"FirstName\": \"string or empty\",\n  \"LastName\": \"string or empty\",\n  \"NickName\": \"string or empty\",\n  \"Source\": \"signature|body|subject|not_found\",\n  \"Confidence\": 0.00\n}`\n\n**MANDATORY FORMATTING RULES:**\n\n- Return ONLY the JSON object - no explanations, markdown, or additional text\n- Use double quotes for all strings\n- Ensure all fields are present\n- If no name found, return empty strings for name fields\n- Confidence must be a decimal number between 0.00 and 1.00\n- DO NOT include any text outside the JSON structure\n\n**CONSERVATIVE EXAMPLES:**\n\n**Example 1 - Unambiguous Mapping:**\nInput: \"Please let me know availability.\\n\\nBest regards,\\nBob Smith\"\nOutput: {\"FirstName\": \"Robert\", \"LastName\": \"Smith\", \"NickName\": \"Bob\", \"Source\": \"signature\", \"Confidence\": 0.95}\n\n**Example 2 - Ambiguous Nickname (Keep As-Is):**\nInput: \"Thank you for your help.\\n\\nBest,\\nMo\"\nOutput: {\"FirstName\": \"Mo\", \"LastName\": \"\", \"NickName\": \"\", \"Source\": \"signature\", \"Confidence\": 0.75}\n\n**Example 3 - Formal Name:**\nInput: \"Hi, this is Elizabeth calling about my booking.\"\nOutput: {\"FirstName\": \"Elizabeth\", \"LastName\": \"\", \"NickName\": \"\", \"Source\": \"body\", \"Confidence\": 0.85}\n\n**Example 4 - Unknown Name (Keep As-Is):**\nInput: \"Best regards,\\nZephyr Johnson\"\nOutput: {\"FirstName\": \"Zephyr\", \"LastName\": \"Johnson\", \"NickName\": \"\", \"Source\": \"signature\", \"Confidence\": 0.85}\n\n**CRITICAL PRINCIPLE: When in doubt, preserve the name exactly as written rather than making assumptions or expansions.**",
+                                                            "role": "system"
+                                                        },
+                                                        {
+                                                            "content": "Please extract sender identification data from the email content below and return it in the specified JSON format.\n\n**CRITICAL INSTRUCTIONS:**\n\n- Focus ONLY on the most recent email content (ignore forwarded/quoted sections)\n- Extract names EXACTLY as they appear - do not expand ambiguous nicknames\n- ONLY apply nickname-to-formal mapping for UNAMBIGUOUS cases (Bob\u2192Robert, Bill\u2192William, etc.)\n- For ambiguous nicknames (Mo, Chris, Sam, Alex, Pat, etc.), use the name exactly as found\n- When uncertain, preserve accuracy over completion\n\n**EMAIL DATA TO ANALYZE:**\n\n**EMAIL DATA TO ANALYZE:**\n```Subject: @{triggerBody()?['subject']}\nBody: @{triggerBody()?['body']}\n```\n\nReturn ONLY the JSON response in this exact format:\n{\"FirstName\": \"\", \"LastName\": \"\", \"NickName\": \"\", \"Source\": \"\", \"Confidence\": 0.00}",
+                                                            "role": "user"
+                                                        }
+                                                    ],
+                                                    "temperature": 1
+                                                },
+                                                "serviceProviderConfiguration": {
+                                                    "connectionName": "OpenAI",
+                                                    "operationId": "getChatCompletions",
+                                                    "serviceProviderId": "/serviceProviders/openai"
+                                                }
+                                            },
+                                            "type": "ServiceProvider"
+                                        },
+                                        "ExtractedFirstName-1": {
+                                            "inputs": {
+                                                "name": "ExtractedFirstName",
+                                                "value": "@body('Parse_Name_Extraction_Response')?['FirstName']"
+                                            },
+                                            "runAfter": {
+                                                "Parse_Name_Extraction_Response": [
+                                                    "SUCCEEDED"
+                                                ]
+                                            },
+                                            "type": "SetVariable"
+                                        },
+                                        "ExtractedLastName": {
+                                            "inputs": {
+                                                "name": "ExtractedLastName",
+                                                "value": "@body('Parse_Name_Extraction_Response')?['LastName']"
+                                            },
+                                            "runAfter": {
+                                                "ExtractedFirstName-1": [
+                                                    "SUCCEEDED"
+                                                ]
+                                            },
+                                            "type": "SetVariable"
+                                        },
+                                        "ExtractedNickName-1": {
+                                            "inputs": {
+                                                "name": "ExtractedNickName",
+                                                "value": "@body('Parse_Name_Extraction_Response')?['NickName']"
+                                            },
+                                            "runAfter": {
+                                                "ExtractedLastName": [
+                                                    "SUCCEEDED"
+                                                ]
+                                            },
+                                            "type": "SetVariable"
+                                        },
+                                        "NameExtractionConfidence-1": {
+                                            "inputs": {
+                                                "name": "NameExtractionConfidence",
+                                                "value": "@{body('Parse_Name_Extraction_Response')?['Confidence']}"
+                                            },
+                                            "runAfter": {
+                                                "NameExtractionSource-1": [
+                                                    "SUCCEEDED"
+                                                ]
+                                            },
+                                            "type": "SetVariable"
+                                        },
+                                        "NameExtractionSource-1": {
+                                            "inputs": {
+                                                "name": "NameExtractionSource",
+                                                "value": "@body('Parse_Name_Extraction_Response')?['Source']"
+                                            },
+                                            "runAfter": {
+                                                "ExtractedNickName-1": [
+                                                    "SUCCEEDED"
+                                                ]
+                                            },
+                                            "type": "SetVariable"
+                                        },
+                                        "Parse_Name_Extraction_Response": {
+                                            "inputs": {
+                                                "content": "@body('Extract_Sender_Name')?['content']",
+                                                "schema": {
+                                                    "properties": {
+                                                        "Confidence": {
+                                                            "type": "number"
+                                                        },
+                                                        "FirstName": {
+                                                            "type": "string"
+                                                        },
+                                                        "LastName": {
+                                                            "type": "string"
+                                                        },
+                                                        "NickName": {
+                                                            "type": "string"
+                                                        },
+                                                        "Source": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "runAfter": {
+                                                "Extract_Sender_Name": [
+                                                    "SUCCEEDED"
+                                                ]
+                                            },
+                                            "type": "ParseJson"
+                                        }
+                                    },
+                                    "else": {
+                                        "actions": {
+                                            "Log_Sender_record_found_equals_to_1": {
+                                                "inputs": {
+                                                    "body": {
+                                                        "email_log_id": "@guid()",
+                                                        "errormessage": "",
+                                                        "messageid": "@variables('uniqueId')",
+                                                        "status": "SenderValidation-Passed & lead found in CRM equal to 1"
+                                                    },
+                                                    "method": "POST",
+                                                    "uri": "@{parameters('AppServiceURL')}/azure_email_logs"
+                                                },
+                                                "runtimeConfiguration": {
+                                                    "contentTransfer": {
+                                                        "transferMode": "Chunked"
+                                                    }
+                                                },
+                                                "type": "Http"
+                                            }
+                                        }
+                                    },
+                                    "expression": {
+                                        "and": [
+                                            {
+                                                "greater": [
+                                                    "@length(body('Sender_API_Response')?['Contacts'])",
+                                                    1
+                                                ]
+                                            }
+                                        ]
+                                    },
+                                    "runAfter": {
+                                        "Log_Sender_Validation_Passed": [
+                                            "SUCCEEDED"
+                                        ]
+                                    },
+                                    "type": "If"
+                                }
+                            }
+                        },
+                        "expression": {
+                            "and": [
+                                {
+                                    "equals": [
+                                        "@length(body('Sender_API_Response')?['Contacts'])",
+                                        0
+                                    ]
+                                }
+                            ]
+                        },
+                        "runAfter": {
+                            "Sender_API_Response": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "If"
+                    },
+                    "Sender_Validation_API": {
+                        "inputs": {
+                            "headers": {
+                                "Authorization": "@{body('Enterprise CRM_CRM_Key')?['value']}"
+                            },
+                            "method": "GET",
+                            "queries": {
+                                "BookingCompanyCode": "HA",
+                                "Email": "@{variables('Sender')}",
+                                "ProductCompanyCode": "HA"
+                            },
+                            "retryPolicy": {
+                                "count": 2,
+                                "interval": "PT5S",
+                                "type": "fixed"
+                            },
+                            "uri": "@{parameters('Enterprise CRMURLQA')}/rest/api/v1/contacts"
+                        },
+                        "runAfter": {
+                            "Enterprise CRM_CRM_Key": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "runtimeConfiguration": {
+                            "contentTransfer": {
+                                "transferMode": "Chunked"
+                            }
+                        },
+                        "type": "Http"
+                    },
+                    "Set_Eml_Blob": {
+                        "inputs": {
+                            "name": "Eml_Blob",
+                            "value": "@binary(body('Get_Email.eml')?['content'])?['$content']"
+                        },
+                        "runAfter": {
+                            "Get_Email.eml": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while saving EML file - @{body('Create_EML_File')}"
+                        },
+                        "runAfter": {
+                            "Create_EML_File": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-1": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while saving EML file - @{body('Create_Email_.eml')?['properties']?['contentType']}"
+                        },
+                        "runAfter": {
+                            "Create_Email_.eml": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-12": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while Trigger Pre Processor - @{body('Trigger_Pre_Processor')}"
+                        },
+                        "runAfter": {
+                            "Trigger_Pre_Processor": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-13": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while Log email as Preprocessed - @{body('Log_Email_as_Preprocessed')}"
+                        },
+                        "runAfter": {
+                            "Log_Email_as_Preprocessed": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-14": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while Trigger LLM for Rephrasing  - @{body('Trigger_LLM_for_Rephrasing')}"
+                        },
+                        "runAfter": {
+                            "Trigger_LLM_for_Rephrasing": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-15": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while Trigger LLM for email classification - "
+                        },
+                        "runAfter": {
+                            "Email_classification_agent": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-16": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while Trigger LLM for Email Summarization - @{body('Trigger_LLM_for_Email_Summarization')}"
+                        },
+                        "runAfter": {
+                            "Trigger_LLM_for_Email_Summarization": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-17": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while Trigger LLM for Status - @{body('Trigger_LLM_for_Status')}"
+                        },
+                        "runAfter": {
+                            "Trigger_LLM_for_Status": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-18": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while Log completed - @{body('Log_Completed')}"
+                        },
+                        "runAfter": {
+                            "Log_Completed": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-2": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while reading EML file - @{body('Get_Email.eml')?['content']}"
+                        },
+                        "runAfter": {
+                            "Get_Email.eml": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-21": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while Trigger LLM Classification - "
+                        },
+                        "runAfter": {
+                            "Parse_Classification": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-3": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while inserting email in database - @{body('Insert_Email')}"
+                        },
+                        "runAfter": {
+                            "Insert_Email": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-6": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while Validate Ignore List - @{body('Validate_Ignore_List')}"
+                        },
+                        "runAfter": {
+                            "Validate_Ignore_List": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Set_ExceptionDetails-9": {
+                        "inputs": {
+                            "name": "ExceptionDetails",
+                            "value": "Exception encountered while Sender Validation API - @{body('Sender_Validation_API')}"
+                        },
+                        "runAfter": {
+                            "Sender_Validation_API": [
+                                "TIMEDOUT",
+                                "FAILED"
+                            ]
+                        },
+                        "type": "SetVariable"
+                    },
+                    "Enterprise CRM_CRM_Key": {
+                        "inputs": {
+                            "parameters": {
+                                "secretName": "Enterprise CRM-API-Key"
+                            },
+                            "serviceProviderConfiguration": {
+                                "connectionName": "keyVault-1",
+                                "operationId": "getSecret",
+                                "serviceProviderId": "/serviceProviders/keyVault"
+                            }
+                        },
+                        "runAfter": {
+                            "Ignore_List_Check": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "ServiceProvider"
+                    },
+                    "Success": {
+                        "inputs": {
+                            "runStatus": "Succeeded"
+                        },
+                        "runAfter": {
+                            "Move_email_to_Completed_Folder": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "Terminate"
+                    },
+                    "Trigger_Create_Activity": {
+                        "actions": {
+                            "ActivitySubType_Check": {
+                                "actions": {
+                                    "ActivitySubType_Failed": {
+                                        "inputs": {
+                                            "runError": {
+                                                "code": "400",
+                                                "message": "ActivitySubType Failed"
+                                            },
+                                            "runStatus": "Failed"
+                                        },
+                                        "runAfter": {
+                                            "Move_email_to_ActivitySubType": [
+                                                "SUCCEEDED"
+                                            ]
+                                        },
+                                        "type": "Terminate"
+                                    },
+                                    "Log_ActivitySubType_Failed": {
+                                        "inputs": {
+                                            "body": {
+                                                "email_log_id": "@guid()",
+                                                "errormessage": "",
+                                                "messageid": "@variables('uniqueId')",
+                                                "status": "ActivitySubType-Failed"
+                                            },
+                                            "method": "POST",
+                                            "uri": "@{parameters('AppServiceURL')}/azure_email_logs"
+                                        },
+                                        "runtimeConfiguration": {
+                                            "contentTransfer": {
+                                                "transferMode": "Chunked"
+                                            }
+                                        },
+                                        "type": "Http"
+                                    },
+                                    "Mark_as_Read_if_ActivitySubType_failed": {
+                                        "inputs": {
+                                            "body": {
+                                                "isRead": true
+                                            },
+                                            "host": {
+                                                "connection": {
+                                                    "referenceName": "office365-9"
+                                                }
+                                            },
+                                            "method": "patch",
+                                            "path": "/codeless/v3/v1.0/me/messages/@{encodeURIComponent(variables('MessageId'))}/markAsRead",
+                                            "queries": {
+                                                "mailboxAddress": "@{variables('MailboxId')}"
+                                            },
+                                            "retryPolicy": {
+                                                "type": "none"
+                                            }
+                                        },
+                                        "runAfter": {
+                                            "Send_email_for_ActivitySubType_failed": [
+                                                "SUCCEEDED"
+                                            ]
+                                        },
+                                        "type": "ApiConnection"
+                                    },
+                                    "Move_email_to_ActivitySubType": {
+                                        "inputs": {
+                                            "host": {
+                                                "connection": {
+                                                    "referenceName": "office365-9"
+                                                }
+                                            },
+                                            "method": "post",
+                                            "path": "/v2/Mail/Move/@{encodeURIComponent(variables('MessageId'))}",
+                                            "queries": {
+                                                "folderPath": "Id::AQMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODgANjUALgAAA6TbhoPJrCVJsQJ_0VY0x54BAC3xMux0Xk1HlquUqGhxbmcAAAIBFwAAAA==",
+                                                "mailboxAddress": "ops-team@example.com"
+                                            },
+                                            "retryPolicy": {
+                                                "type": "none"
+                                            }
+                                        },
+                                        "metadata": {
+                                            "Id::AAMkADA1ZjkwYjRhLTVhMzUtNGM3My04ZmM2LTUzNzU0ZjNhNDQxOQAuAAAAAAAndf6n9ZY0S6FDxNCxc7W6AQCyB55LiEZUQ5IGYXR4Sfj7AAACvXaaAAA=": "Exceptions",
+                                            "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAOLkqWAAA=": "Exceptions",
+                                            "Id::AAMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAAAAACJgQu2GZn2QLF4JRFjsuGAAQDx1a6s1STrQJ2AyUXv-PTvAAATHS2lAAA=": "Exceptions",
+                                            "Id::AAMkADQ1ZTNjMzY5LTIwMGItNDBjOS04N2ZhLTczZDQ5ZTNlODE3MQAuAAAAAABgobrKAYlRSJZzbPlaYIs5AQDpr5APEuvnSqfD5STMKLQJAAAByqYOAAA=": "Junk Email",
+                                            "Id::AAMkADQ1ZTNjMzY5LTIwMGItNDBjOS04N2ZhLTczZDQ5ZTNlODE3MQAuAAAAAABgobrKAYlRSJZzbPlaYIs5AQDpr5APEuvnSqfD5STMKLQJAAAByqYbAAA=": "Archive",
+                                            "Id::AAMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODg2NQAuAAAAAACk24aDyawlSbECftFWNMeeAQAt8TLsdF5NR5arlKhocW5nAAAAAb-eAAA=": "Exceptions",
+                                            "Id::AQMkADIxZjFjNWVhLTI1MTktNDgyNi05YjViLWI3ZTFlNzliOWMyYwAuAAADiYELthmZ9kCxeCURY7LhgAEA8dWurNUk60CdgMlF7-z07wAAAgEPAAAA": "Drafts",
+                                            "Id::AQMkADM4NDU2ZTUxLTk5ADY1LTRhZWYtYTg1Yy0yYWJjYTc0YjRiN2UALgAAA0L6VVfz8wDbQYi5S502Y8wqAQA4lL8aC7a0San-VQt9WhkAAAMBDAAAAA==": "Inbox",
+                                            "Id::AQMkADM4NDU2ZTUxLTk5ADY1LTRhZWYtYTg1Yy0yYWJjYTc0YjRiN2UALgAAA0L6VVfz8wDbQYi5S502Y8wqAQA4lL8aC7a0San-VQt9WhkAAAMBFwAAAA==": "Junk Email",
+                                            "Id::AQMkAGEyYTM1ODM0LTgzMjYtNGVhNi05OGQ5LTVmZTA3MzQxODgANjUALgAAA6TbhoPJrCVJsQJ_0VY0x54BAC3xMux0Xk1HlquUqGhxbmcAAAIBFwAAAA==": "Junk Email"
+                                        },
+                                        "runAfter": {
+                                            "Mark_as_Read_if_ActivitySubType_failed": [
+                                                "SUCCEEDED"
+                                            ]
+                                        },
+                                        "type": "ApiConnection"
+                                    },
+                                    "Send_email_for_ActivitySubType_failed": {
+                                        "inputs": {
+                                            "body": {
+                                                "Attachments": [
+                                                    {
+                                                        "ContentBytes": "@variables('Eml_Blob')",
+                                                        "Name": "@{body('Email')?['subject']}.eml"
+                                                    }
+                                                ],
+                                                "Body": "<p class=\"editor-paragraph\">Dear Team,</p><br><p class=\"editor-paragraph\">This is an automated message from our system to inform you that we have received correspondence from a sender not currently registered in our Enterprise CRM CRM system. Manual intervention is required to process this communication and take appropriate action.</p><br><p class=\"editor-paragraph\">Details of the received correspondence:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Sender Phone No.: @{variables('Sender')}</li><li class=\"editor-listitem\">Date Received: @{body('Email')?['receivedDateTime']}</li></ul><p class=\"editor-paragraph\">Please note:</p><ul class=\"editor-list-ul\"><li class=\"editor-listitem\">Do not reply to this automated email.</li><li class=\"editor-listitem\">The original correspondence is attached to this message for your reference.</li></ul><p class=\"editor-paragraph\"><b><strong class=\"editor-text-bold\">This is an automated message. Please do not reply.</strong></b></p>",
+                                                "Importance": "Normal",
+                                                "Subject": "GenAI Notification: Manual Intervention Required for ActivitySubType",
+                                                "To": "@parameters('SenderValidationFailedRecipients')"
+                                            },
+                                            "host": {
+                                                "connection": {
+                                                    "referenceName": "office365-9"
+                                                }
+                                            },
+                                            "method": "post",
+                                            "path": "/v2/Mail",
+                                            "retryPolicy": {
+                                                "count": 2,
+                                                "interval": "PT5S",
+                                                "type": "fixed"
+                                            }
+                                        },
+                                        "runAfter": {
+                                            "Log_ActivitySubType_Failed": [
+                                                "SUCCEEDED"
+                                            ]
+                                        },
+                                        "type": "ApiConnection"
+                                    },
+                                    "Set_ExceptionDetails-20": {
+                                        "inputs": {
+                                            "name": "ExceptionDetails",
+                                            "value": "Exception encountered while Log ActivitySubType Failed - @{body('Log_ActivitySubType_Failed')}"
+                                        },
+                                        "runAfter": {
+                                            "Log_ActivitySubType_Failed": [
+                                                "TIMEDOUT",
+                                                "FAILED"
+                                            ]
+                                        },
+                                        "type": "SetVariable"
+                                    }
+                                },
+                                "else": {
+                                    "actions": {
+                                        "Create_Enterprise CRM_Activity": {
+                                            "inputs": {
+                                                "body": {
+                                                    "Activity": {
+                                                        "ActivitySubType": "@{replace(body('Parse_Classification')?['result']?['category'], 'Service', 'Servc')}",
+                                                        "ActivityType": "Email - Inbound",
+                                                        "Attachment": {
+                                                            "FilePath": "@{parameters('GR_SMB_Path')}\\@{variables('uniqueId')}.eml"
+                                                        },
+                                                        "Comments": "@{body('Trigger_LLM_for_Email_Summarization')}",
+                                                        "CruiseCompany": {
+                                                            "BookingCompanyCode": "HA",
+                                                            "ProductCompanyCode": "HA"
+                                                        },
+                                                        "Description": "@{if(greater(length(body('Email')?['subject']), 245), substring(body('Email')?['subject'], 0, 245), body('Email')?['subject'])}",
+                                                        "Email": {
+                                                            "Email": "@{toUpper(variables('Sender'))}"
+                                                        },
+                                                        "Name": {
+                                                            "FirstName": "@{if(empty(variables('ExtractedFirstName')), '', variables('ExtractedFirstName'))}",
+                                                            "LastName": "@{if(empty(variables('ExtractedLastName')), '', variables('ExtractedLastName'))}",
+                                                            "NickName": "@{if(empty(variables('ExtractedNickName')), '', variables('ExtractedNickName'))}"
+                                                        },
+                                                        "Status": "@{if(bool(body('Trigger_LLM_for_Status')), 'Done', 'Not Started')}",
+                                                        "Telephone": {
+                                                            "Phone": ""
+                                                        }
+                                                    }
+                                                },
+                                                "headers": {
+                                                    "Authorization": "@{body('Enterprise CRM_CRM_Key')?['value']}"
+                                                },
+                                                "method": "POST",
+                                                "retryPolicy": {
+                                                    "type": "none"
+                                                },
+                                                "uri": "@{parameters('Enterprise CRMURLQA')}/rest/api/v1/activity"
+                                            },
+                                            "runtimeConfiguration": {
+                                                "contentTransfer": {
+                                                    "transferMode": "Chunked"
+                                                }
+                                            },
+                                            "type": "Http"
+                                        },
+                                        "Set_ExceptionDetails-19": {
+                                            "inputs": {
+                                                "name": "ExceptionDetails",
+                                                "value": "Exception encountered while Create Enterprise CRM Activity - @{body('Create_Enterprise CRM_Activity')}"
+                                            },
+                                            "runAfter": {
+                                                "Create_Enterprise CRM_Activity": [
+                                                    "TIMEDOUT",
+                                                    "FAILED"
+                                                ]
+                                            },
+                                            "type": "SetVariable"
+                                        }
+                                    }
+                                },
+                                "expression": {
+                                    "and": [
+                                        {
+                                            "equals": [
+                                                "@body('Parse_Classification')?['result']?['category']",
+                                                "Uncategorized"
+                                            ]
+                                        }
+                                    ]
+                                },
+                                "type": "If"
+                            }
+                        },
+                        "else": {
+                            "actions": {}
+                        },
+                        "expression": {
+                            "and": [
+                                {
+                                    "equals": [
+                                        "@parameters('TriggerCreateActivity')",
+                                        "@true"
+                                    ]
+                                }
+                            ]
+                        },
+                        "runAfter": {
+                            "Log_Completed": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "If"
+                    },
+                    "Trigger_LLM_for_Email_Summarization": {
+                        "inputs": {
+                            "body": {
+                                "body": "@body('Trigger_LLM_for_Rephrasing')",
+                                "messageId": "@variables('uniqueId')",
+                                "module": "Summarization",
+                                "usecase": "PCC"
+                            },
+                            "host": {
+                                "workflow": {
+                                    "id": "Trigger-LLM"
+                                }
+                            },
+                            "retryPolicy": {
+                                "count": 2,
+                                "interval": "PT5S",
+                                "type": "fixed"
+                            }
+                        },
+                        "runAfter": {
+                            "Parse_Classification": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "Workflow"
+                    },
+                    "Trigger_LLM_for_Rephrasing": {
+                        "inputs": {
+                            "body": {
+                                "body": "@body('Parse_Response')?['result']",
+                                "messageId": "@variables('uniqueId')",
+                                "module": "Rephrase",
+                                "usecase": "PCC"
+                            },
+                            "host": {
+                                "workflow": {
+                                    "id": "Trigger-LLM"
+                                }
+                            },
+                            "retryPolicy": {
+                                "count": 2,
+                                "interval": "PT5S",
+                                "type": "fixed"
+                            }
+                        },
+                        "runAfter": {
+                            "Log_Email_as_Preprocessed": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "Workflow"
+                    },
+                    "Trigger_LLM_for_Status": {
+                        "inputs": {
+                            "body": {
+                                "body": "@body('Trigger_LLM_for_Rephrasing')",
+                                "messageId": "@variables('uniqueId')",
+                                "module": "Status",
+                                "usecase": "PCC"
+                            },
+                            "host": {
+                                "workflow": {
+                                    "id": "Trigger-LLM"
+                                }
+                            },
+                            "retryPolicy": {
+                                "count": 2,
+                                "interval": "PT5S",
+                                "type": "fixed"
+                            }
+                        },
+                        "runAfter": {
+                            "Trigger_LLM_for_Email_Summarization": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "type": "Workflow"
+                    },
+                    "Trigger_Pre_Processor": {
+                        "inputs": {
+                            "body": {
+                                "html": "@triggerBody()?['body']",
+                                "subject": "@body('Email')?['subject']"
+                            },
+                            "method": "POST",
+                            "retryPolicy": {
+                                "type": "none"
+                            },
+                            "uri": "@{parameters('AppServiceURL')}/v2/html2text"
+                        },
+                        "runAfter": {
+                            "Sender_Exists_Check": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "runtimeConfiguration": {
+                            "contentTransfer": {
+                                "transferMode": "Chunked"
+                            }
+                        },
+                        "type": "Http"
+                    },
+                    "Validate_Ignore_List": {
+                        "inputs": {
+                            "method": "GET",
+                            "queries": {
+                                "emailid": "@{body('Email')?['from']}"
+                            },
+                            "uri": "@{parameters('AppServiceURL')}/azure_exclusion_list"
+                        },
+                        "runAfter": {
+                            "Loop_Attachments": [
+                                "SUCCEEDED"
+                            ]
+                        },
+                        "runtimeConfiguration": {
+                            "contentTransfer": {
+                                "transferMode": "Chunked"
+                            }
+                        },
+                        "type": "Http"
+                    }
+                },
+                "runAfter": {
+                    "Terminate-If-VoiceMail": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "Scope"
+            },
+            "eml_content": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "eml_content",
+                            "type": "string",
+                            "value": "From: @{body('Email')?['from']}\nTo: @{body('Email')?['toRecipients']}\nSubject: @{body('Email')?['subject']}\nDate: @{body('Email')?['receivedDateTime']}\nContent-Type: text/html; charset=\"UTF-8\"\n\n@{body('Email')?['body']}"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "SuccessRecipients": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            },
+            "uniqueId": {
+                "inputs": {
+                    "variables": [
+                        {
+                            "name": "uniqueId",
+                            "type": "string",
+                            "value": "@guid()"
+                        }
+                    ]
+                },
+                "runAfter": {
+                    "Email": [
+                        "SUCCEEDED"
+                    ]
+                },
+                "type": "InitializeVariable"
+            }
+        },
+        "contentVersion": "1.0.0.0",
+        "outputs": {},
+        "triggers": {
+            "When_a_new_email_arrives_in_a_shared_mailbox_(V2)": {
+                "inputs": {
+                    "host": {
+                        "connection": {
+                            "referenceName": "office365-9"
+                        }
+                    },
+                    "method": "get",
+                    "path": "/v2/SharedMailbox/Mail/OnNewEmail",
+                    "queries": {
+                        "folderId": "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAAAAEMAAA=",
+                        "hasAttachments": false,
+                        "importance": "Any",
+                        "includeAttachments": false,
+                        "mailboxAddress": "ops-team@example.com"
+                    }
+                },
+                "metadata": {
+                    "Id::AAMkADA3YjBjYTgzLWNjNDktNDIyOC04MzEzLWRiYmVhOGUyNTVjNQAuAAAAAAD17CHJZVSwSKdYgmLKiQW_AQDU5TsQ8Pu2Q7PatZtPM6noAAAAAAEMAAA=": "Inbox"
+                },
+                "recurrence": {
+                    "frequency": "Minute",
+                    "interval": 1
+                },
+                "splitOn": "@triggerBody()?['value']",
+                "type": "ApiConnection"
+            }
+        }
+    },
+    "kind": "Stateful"
+}
